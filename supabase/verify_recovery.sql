@@ -14,9 +14,9 @@ where pubname='supabase_realtime' and tablename like 'recovery_%';
 -- Simula identidades authenticated para probar RLS; no basta usar postgres.
 -- TODO se revierte. Si ocurre un error o se interrumpe, ejecuta ROLLBACK.
 begin;
-select set_config('recovery.test_a','REEMPLAZA_UUID_A',true);
-select set_config('recovery.test_b','REEMPLAZA_UUID_B',true);
-select set_config('recovery.test_c','REEMPLAZA_UUID_C',true);
+select set_config('recovery.test_a','47c22305-9d26-42a5-93ab-1fffaa64c72c',true);
+select set_config('recovery.test_b','e342b5af-5b6f-4068-a7ce-4f48c1d7768f',true);
+select set_config('recovery.test_c','b7296cf8-5729-496e-ac22-99e0a18806ea',true);
 do $$ begin
   if (select count(distinct id) from auth.users where id in (current_setting('recovery.test_a')::uuid,
     current_setting('recovery.test_b')::uuid,current_setting('recovery.test_c')::uuid))<>3 then
