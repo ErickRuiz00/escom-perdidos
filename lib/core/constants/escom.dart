@@ -4,12 +4,9 @@ import 'package:flutter/material.dart';
 class Escom {
   Escom._();
 
-  /// Coordenadas aproximadas del centro del campus (Zacatenco, CDMX).
+  /// Coordenadas del campus (Zacatenco, CDMX) para consultar el clima.
   static const double latitude = 19.504507;
   static const double longitude = -99.146911;
-
-  /// Radio (en metros) dentro del cual consideramos que el usuario está en la escuela.
-  static const double campusRadiusMeters = 350;
 
   static const String timezone = 'America/Mexico_City';
 
@@ -46,9 +43,6 @@ enum ItemCategory {
   const ItemCategory(this.label, this.icon);
   final String label;
   final IconData icon;
-
-  static ItemCategory fromName(String name) =>
-      values.firstWhere((c) => c.name == name, orElse: () => other);
 }
 
 /// Un reporte puede ser de algo que se perdió o de algo que se encontró.
@@ -59,9 +53,6 @@ enum ReportType {
   const ReportType(this.label, this.icon);
   final String label;
   final IconData icon;
-
-  static ReportType fromName(String name) =>
-      values.firstWhere((t) => t.name == name, orElse: () => lost);
 }
 
 enum ReportStatus {
@@ -72,9 +63,6 @@ enum ReportStatus {
 
   const ReportStatus(this.label);
   final String label;
-
-  static ReportStatus fromName(String name) =>
-      values.firstWhere((s) => s.name == name, orElse: () => active);
 }
 
 /// Responsable actual del hallazgo. No representa una entrega verificada.
