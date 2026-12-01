@@ -165,20 +165,17 @@ class _Backend {
 
 void main() {
   late AppDatabase database;
-  late FakeSecureStore secure;
   late _Backend backend;
   late sb.SupabaseClient client;
   late AuthRepository repository;
 
   setUp(() {
     database = memoryDatabase();
-    secure = FakeSecureStore();
     backend = _Backend();
     client = backend.client();
     repository = AuthRepository(
       emailOtpEnabled: true,
       database: database,
-      secureStore: secure,
       supabase: SupabaseService(
         client: client,
         recoveryClientFactory: backend.client,
@@ -192,38 +189,32 @@ void main() {
     await database.close();
   });
 
-  test(
-    'missing config never accepts legacy tokens or local credentials',
-    () async {
-      secure.token = 'old-local-token';
-      final unavailable = AuthRepository(
-        database: database,
-        secureStore: secure,
-        supabase: SupabaseService(),
-      );
-      final vm = AuthViewModel(unavailable);
-      addTearDown(vm.dispose);
-      await vm.restoreSession();
-      expect(vm.status, AuthStatus.unauthenticated);
-      expect(vm.error, contains('--dart-define-from-file'));
-      expect(secure.token, isNull);
-      expect(await vm.login('ana@example.org', 'Password2026'), isFalse);
-      expect(vm.user, isNull);
-      await expectLater(
-        unavailable.register(
-          name: 'Ana',
-          email: 'ana@example.org',
-          password: 'Password2026',
-        ),
-        throwsA(isA<AuthException>()),
-      );
-      await expectLater(
-        unavailable.requestPasswordReset('ana@example.org'),
-        throwsA(isA<AuthException>()),
-      );
-      expect(backend.requests, isEmpty);
-    },
-  );
+  test('missing config never accepts local credentials', () async {
+    final unavailable = AuthRepository(
+      database: database,
+      supabase: SupabaseService(),
+    );
+    final vm = AuthViewModel(unavailable);
+    addTearDown(vm.dispose);
+    await vm.restoreSession();
+    expect(vm.status, AuthStatus.unauthenticated);
+    expect(vm.error, contains('--dart-define-from-file'));
+    expect(await vm.login('ana@example.org', 'Password2026'), isFalse);
+    expect(vm.user, isNull);
+    await expectLater(
+      unavailable.register(
+        name: 'Ana',
+        email: 'ana@example.org',
+        password: 'Password2026',
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      unavailable.requestPasswordReset('ana@example.org'),
+      throwsA(isA<AuthException>()),
+    );
+    expect(backend.requests, isEmpty);
+  });
 
   test('configuration accepts only HTTPS and publishable keys', () {
     expect(
@@ -285,53 +276,22 @@ void main() {
     },
   );
 
-  test(
-    'login caches UUID without password and preserves legacy account and reports',
-    () async {
-      final db = await database.database;
-      await db.insert('users', {
-        'id': 'legacy',
-        'name': 'Ana local',
-        'email': 'ana@example.org',
-        'provider': 'local',
-        'created_at': 0,
-        'password_hash': 'legacy-hash',
-        'password_salt': 'legacy-salt',
-      });
-      final user = await repository.login('ana@example.org', 'Password2026');
-      expect(user.email, 'ana@example.org');
-      final rows = await db.query('users', where: 'id = ?', whereArgs: [_id]);
-      expect(rows.single['password_hash'], isNull);
-      expect(rows.single['password_salt'], isNull);
-      expect(
-        (await db.query(
-          'users',
-          where: 'id = ?',
-          whereArgs: ['legacy'],
-        )).single['password_hash'],
-        'legacy-hash',
-      );
-      await db.insert('reports', {
-        'id': 'r1',
-        'user_id': user.id,
-        'type': 'lost',
-        'title': 'Audífonos',
-        'description': 'Audífonos blancos',
-        'category': 'electronics',
-        'location': 'Biblioteca',
-        'event_date': 0,
-        'status': 'active',
-        'created_at': 0,
-        'updated_at': 0,
-      });
-      await repository.updateProfile(
-        user.copyWith(name: 'Ana nueva', darkMode: true),
-      );
-      expect(await db.query('reports'), hasLength(1));
-      expect(backend.profile['dark_mode'], isTrue);
-      expect(backend.profile.containsKey('avatar_path'), isFalse);
-    },
-  );
+  test('login caches only the UUID and the device avatar path', () async {
+    final db = await database.database;
+    final user = await repository.login('ana@example.org', 'Password2026');
+    expect(user.email, 'ana@example.org');
+    expect(await db.query('users'), [
+      {'id': _id, 'avatar_path': null},
+    ]);
+    await repository.updateProfile(
+      user.copyWith(name: 'Ana nueva', darkMode: true, avatarPath: '/a.jpg'),
+    );
+    expect(await db.query('users'), [
+      {'id': _id, 'avatar_path': '/a.jpg'},
+    ]);
+    expect(backend.profile['dark_mode'], isTrue);
+    expect(backend.profile.containsKey('avatar_path'), isFalse);
+  });
 
   test(
     'login errors and missing/RLS denied profiles never authorize Home',
@@ -366,7 +326,6 @@ void main() {
       await restarted.auth.recoverSession(storedSession);
       final restored = AuthRepository(
         database: database,
-        secureStore: secure,
         supabase: SupabaseService(client: restarted),
       );
       expect((await restored.restoreSession())?.id, _id);
@@ -457,7 +416,6 @@ void main() {
     () async {
       final standard = AuthRepository(
         database: database,
-        secureStore: secure,
         supabase: SupabaseService(client: client),
       );
       expect(standard.emailOtpEnabled, isFalse);
@@ -599,7 +557,6 @@ void main() {
       addTearDown(pkceClient.dispose);
       final pkceRepository = AuthRepository(
         database: database,
-        secureStore: secure,
         supabase: SupabaseService(
           client: pkceClient,
           recoveryClientFactory: () => backend.client(pkceStorage: storage),
@@ -652,7 +609,6 @@ void main() {
       addTearDown(pkceClient.dispose);
       final pkceRepository = AuthRepository(
         database: database,
-        secureStore: secure,
         supabase: SupabaseService(
           client: pkceClient,
           recoveryClientFactory: () => backend.client(pkceStorage: storage),

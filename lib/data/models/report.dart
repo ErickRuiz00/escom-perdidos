@@ -15,9 +15,6 @@ class Report {
     required this.createdAt,
     required this.updatedAt,
     this.photoPath,
-    this.latitude,
-    this.longitude,
-    this.contact,
     this.authorName,
     this.custody,
     this.photoObjectPath,
@@ -39,11 +36,6 @@ class Report {
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? photoPath;
-  final double? latitude;
-  final double? longitude;
-
-  /// Medio de contacto público (teléfono, correo o "entregado en Gobierno").
-  final String? contact;
 
   /// Nombre del autor (se obtiene con un JOIN, no se guarda en la tabla).
   final String? authorName;
@@ -52,7 +44,6 @@ class Report {
   /// Ruta privada de Storage, nunca una URL firmada ni una ruta local.
   final String? photoObjectPath;
 
-  bool get hasLocation => latitude != null && longitude != null;
   bool get isActive => status == ReportStatus.active;
 
   Report copyWith({
@@ -65,12 +56,8 @@ class Report {
     ReportStatus? status,
     DateTime? updatedAt,
     String? photoPath,
-    double? latitude,
-    double? longitude,
-    String? contact,
     ItemCustody? custody,
     bool clearPhoto = false,
-    bool clearCoordinates = false,
     bool clearRemotePhoto = false,
   }) {
     return Report(
@@ -86,38 +73,9 @@ class Report {
       createdAt: createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       photoPath: clearPhoto ? null : (photoPath ?? this.photoPath),
-      latitude: clearCoordinates ? null : (latitude ?? this.latitude),
-      longitude: clearCoordinates ? null : (longitude ?? this.longitude),
-      contact: contact ?? this.contact,
       authorName: authorName,
       custody: custody ?? this.custody,
       photoObjectPath: clearRemotePhoto ? null : photoObjectPath,
-    );
-  }
-
-  factory Report.fromMap(Map<String, Object?> map) {
-    return Report(
-      id: map['id'] as String,
-      userId: map['user_id'] as String,
-      type: ReportType.fromName(map['type'] as String),
-      title: map['title'] as String,
-      description: map['description'] as String,
-      category: ItemCategory.fromName(map['category'] as String),
-      location: map['location'] as String,
-      eventDate: DateTime.fromMillisecondsSinceEpoch(map['event_date'] as int),
-      status: ReportStatus.fromName(map['status'] as String),
-      createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
-      updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updated_at'] as int),
-      photoPath: map['photo_path'] as String?,
-      latitude: (map['latitude'] as num?)?.toDouble(),
-      longitude: (map['longitude'] as num?)?.toDouble(),
-      contact: map['contact'] as String?,
-      authorName: map['author_name'] as String?,
-      custody: switch (map['custody']) {
-        'student' => ItemCustody.student,
-        'prefecture' => ItemCustody.prefecture,
-        _ => null,
-      },
     );
   }
 
@@ -151,24 +109,5 @@ class Report {
     'zone': location,
     'custody': custody?.name,
     'photo_path': photoObjectPath,
-  };
-
-  Map<String, Object?> toMap() => {
-    'id': id,
-    'user_id': userId,
-    'type': type.name,
-    'title': title.trim(),
-    'description': description.trim(),
-    'category': category.name,
-    'location': location,
-    'event_date': eventDate.millisecondsSinceEpoch,
-    'status': status.name,
-    'created_at': createdAt.millisecondsSinceEpoch,
-    'updated_at': updatedAt.millisecondsSinceEpoch,
-    'photo_path': photoPath,
-    'latitude': latitude,
-    'longitude': longitude,
-    'contact': contact?.trim(),
-    'custody': custody?.name,
   };
 }
