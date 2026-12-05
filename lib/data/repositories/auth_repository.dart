@@ -8,25 +8,21 @@ import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 import '../../core/errors/app_exception.dart';
 import '../../core/config/env.dart';
 import '../local/app_database.dart';
-import '../local/secure_store.dart';
 import '../models/user.dart';
 import '../services/supabase_service.dart';
 import '../services/auth_link_service.dart';
 
-/// Supabase owns credentials and sessions. SQLite is only a compatibility
-/// cache for the existing report foreign keys and device-local avatars.
+/// Supabase owns credentials and sessions. SQLite only keeps the
+/// device-local avatar path.
 class AuthRepository {
   AuthRepository({
     required AppDatabase database,
-    required SecureStore secureStore,
     required SupabaseService supabase,
     this.emailOtpEnabled = Env.supabaseEmailOtpEnabled,
   }) : _database = database,
-       _secure = secureStore,
        _supabase = supabase;
 
   final AppDatabase _database;
-  final SecureStore _secure;
   final SupabaseService _supabase;
   final bool emailOtpEnabled;
   sb.SupabaseClient? _recoveryClient;
@@ -92,8 +88,6 @@ class AuthRepository {
   );
 
   Future<AppUser?> restoreSession() => _guard(() async {
-    // A legacy locally signed token never authorizes backend access.
-    await _secure.deleteToken();
     final client = _supabase.client;
     if (client.auth.currentSession == null) return null;
     if (client.auth.currentSession!.isExpired) {
@@ -107,7 +101,6 @@ class AuthRepository {
   Future<void> logout() => _guard(() async {
     await cancelPasswordRecovery();
     await _supabase.client.auth.signOut(scope: sb.SignOutScope.local);
-    await _secure.deleteToken();
   });
 
   Future<void> requestPasswordReset(String email) => _guard(() async {
@@ -298,21 +291,10 @@ class AuthRepository {
 
   Future<void> _cacheUser(AppUser user) async {
     final db = await _database.database;
-    // Preserve legacy accounts and their report ownership even if an email
-    // matches. This internal cache address is never displayed or sent to Auth.
-    final values = {
-      ...user.toMap(),
-      'email': '${user.id}@supabase.local.invalid',
-    };
-    await db.transaction((txn) async {
-      final count = await txn.update(
-        'users',
-        values,
-        where: 'id = ?',
-        whereArgs: [user.id],
-      );
-      if (count == 0) await txn.insert('users', values);
-    });
+    await db.insert('users', {
+      'id': user.id,
+      'avatar_path': user.avatarPath,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<T> _guard<T>(Future<T> Function() action) async {

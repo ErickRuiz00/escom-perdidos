@@ -5,7 +5,6 @@ import 'package:escom_perdidos/data/models/app_notification.dart';
 import 'package:escom_perdidos/data/models/user.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/repositories/found_items_repository.dart';
-import 'package:escom_perdidos/data/services/location_service.dart';
 import 'package:escom_perdidos/data/services/media_service.dart';
 import 'package:escom_perdidos/data/services/notification_service.dart';
 import 'package:escom_perdidos/viewmodels/auth_viewmodel.dart';
@@ -145,7 +144,6 @@ void main() {
           ChangeNotifierProvider(lazy: false, create: (_) => tutorial),
           ChangeNotifierProvider.value(value: profile),
           Provider.value(value: media),
-          Provider(create: (_) => LocationService()),
         ],
         child: MaterialApp(
           theme: dark ? AppTheme.dark() : AppTheme.light(),

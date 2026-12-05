@@ -61,35 +61,4 @@ class AppUser {
       darkMode: darkMode ?? this.darkMode,
     );
   }
-
-  factory AppUser.fromMap(Map<String, Object?> map) {
-    return AppUser(
-      id: map['id'] as String,
-      name: map['name'] as String,
-      email: map['email'] as String,
-      provider: map['provider'] as String,
-      createdAt: DateTime.fromMillisecondsSinceEpoch(map['created_at'] as int),
-      boleta: map['boleta'] as String?,
-      phone: map['phone'] as String?,
-      avatarPath: map['avatar_path'] as String?,
-      avatarUrl: map['avatar_url'] as String?,
-      notificationsEnabled: (map['notifications_enabled'] as int? ?? 1) == 1,
-      darkMode: (map['dark_mode'] as int? ?? 0) == 1,
-    );
-  }
-
-  /// Solo los campos del perfil; el hash y la sal se gestionan en el repositorio.
-  Map<String, Object?> toMap() => {
-    'id': id,
-    'name': name,
-    'email': email,
-    'provider': provider,
-    'created_at': createdAt.millisecondsSinceEpoch,
-    'boleta': boleta,
-    'phone': phone,
-    'avatar_path': avatarPath,
-    'avatar_url': avatarUrl,
-    'notifications_enabled': notificationsEnabled ? 1 : 0,
-    'dark_mode': darkMode ? 1 : 0,
-  };
 }

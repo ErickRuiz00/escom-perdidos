@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:intl/intl.dart';
@@ -23,22 +22,6 @@ class Formatters {
     if (diff.inDays < 7) return 'hace ${diff.inDays} días';
     return date(value);
   }
-
-  static String distance(double meters) {
-    if (meters < 1000) return '${meters.round()} m';
-    return '${(meters / 1000).toStringAsFixed(1)} km';
-  }
-}
-
-/// Distancia aproximada en metros entre dos coordenadas (fórmula de Haversine).
-double haversineMeters(double lat1, double lon1, double lat2, double lon2) {
-  const earthRadius = 6371000.0;
-  double rad(double deg) => deg * pi / 180;
-  final dLat = rad(lat2 - lat1);
-  final dLon = rad(lon2 - lon1);
-  final a = sin(dLat / 2) * sin(dLat / 2) +
-      cos(rad(lat1)) * cos(rad(lat2)) * sin(dLon / 2) * sin(dLon / 2);
-  return earthRadius * 2 * atan2(sqrt(a), sqrt(1 - a));
 }
 
 /// Retrasa una acción hasta que el usuario deja de escribir (búsqueda en vivo).

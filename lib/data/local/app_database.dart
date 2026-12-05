@@ -1,17 +1,15 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Base de datos SQLite local (RF3 - Persistencia offline).
-///
-/// Toda la información se guarda en el dispositivo, por lo que la app se puede
-/// consultar sin conexión a internet.
+/// Caché SQLite del dispositivo: ruta local del avatar y último clima.
+/// Los hallazgos, perfiles y credenciales viven en Supabase.
 class AppDatabase {
   AppDatabase({DatabaseFactory? factory, String? path})
     : _factory = factory ?? databaseFactory,
       _path = path;
 
   static const _name = 'escom_perdidos.db';
-  static const _version = 2;
+  static const _version = 3;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -28,9 +26,7 @@ class AppDatabase {
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _onCreate,
         onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion < 2) {
-            await db.execute('ALTER TABLE reports ADD COLUMN custody TEXT');
-          }
+          if (oldVersion < 3) await _dropLegacyTables(db);
         },
       ),
     );
@@ -38,49 +34,20 @@ class AppDatabase {
 
   Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    batch.execute('''
+    _createUsers(batch);
+    _createWeatherCache(batch);
+    await batch.commit(noResult: true);
+  }
+
+  static void _createUsers(Batch batch) => batch.execute('''
       CREATE TABLE users (
         id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        email TEXT NOT NULL UNIQUE,
-        provider TEXT NOT NULL,
-        password_hash TEXT,
-        password_salt TEXT,
-        boleta TEXT,
-        phone TEXT,
-        avatar_path TEXT,
-        avatar_url TEXT,
-        notifications_enabled INTEGER NOT NULL DEFAULT 1,
-        dark_mode INTEGER NOT NULL DEFAULT 0,
-        reset_code_hash TEXT,
-        reset_code_expires INTEGER,
-        created_at INTEGER NOT NULL
+        avatar_path TEXT
       )
     ''');
-    batch.execute('''
-      CREATE TABLE reports (
-        id TEXT PRIMARY KEY,
-        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-        type TEXT NOT NULL,
-        title TEXT NOT NULL,
-        description TEXT NOT NULL,
-        category TEXT NOT NULL,
-        location TEXT NOT NULL,
-        event_date INTEGER NOT NULL,
-        status TEXT NOT NULL,
-        photo_path TEXT,
-        latitude REAL,
-        longitude REAL,
-        contact TEXT,
-        custody TEXT,
-        created_at INTEGER NOT NULL,
-        updated_at INTEGER NOT NULL
-      )
-    ''');
-    batch.execute('CREATE INDEX idx_reports_user ON reports(user_id)');
-    batch.execute('CREATE INDEX idx_reports_created ON reports(created_at)');
-    batch.execute('''
-      CREATE TABLE weather_cache (
+
+  static void _createWeatherCache(Batch batch) => batch.execute('''
+      CREATE TABLE IF NOT EXISTS weather_cache (
         id INTEGER PRIMARY KEY,
         temperature REAL NOT NULL,
         weather_code INTEGER NOT NULL,
@@ -88,6 +55,20 @@ class AppDatabase {
         fetched_at INTEGER NOT NULL
       )
     ''');
+
+  /// v1/v2 guardaban cuentas locales (hash y sal de contraseña) y reportes
+  /// locales. Solo se conserva la ruta del avatar de cada cuenta.
+  static Future<void> _dropLegacyTables(Database db) async {
+    final batch = db.batch();
+    batch.execute('DROP TABLE IF EXISTS reports');
+    batch.execute('ALTER TABLE users RENAME TO users_legacy');
+    _createUsers(batch);
+    batch.execute(
+      'INSERT INTO users (id, avatar_path) '
+      'SELECT id, avatar_path FROM users_legacy',
+    );
+    batch.execute('DROP TABLE users_legacy');
+    _createWeatherCache(batch);
     await batch.commit(noResult: true);
   }
 

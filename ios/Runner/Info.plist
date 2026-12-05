@@ -15,8 +15,6 @@
 	<string>Para tomar fotos de los objetos perdidos o encontrados.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Para adjuntar fotos de tu galería a los reportes.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Para marcar dónde se perdió o encontró un objeto dentro de la ESCOM.</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
