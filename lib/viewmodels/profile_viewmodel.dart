@@ -55,9 +55,14 @@ class ProfileViewModel extends ChangeNotifier {
     }
   }
 
+  /// Interruptor general de notificaciones en el celular.
   Future<String?> setNotifications(bool enabled) async {
-    if (enabled) await _notifications.requestPermission();
-    return _save(user.copyWith(notificationsEnabled: enabled));
+    final error = await _save(user.copyWith(notificationsEnabled: enabled));
+    if (error != null || !enabled) return error;
+    if (!await _notifications.requestPermission()) {
+      return 'Permite las notificaciones de la app en los ajustes del teléfono.';
+    }
+    return null;
   }
 
   Future<String?> setDarkMode(bool enabled) =>

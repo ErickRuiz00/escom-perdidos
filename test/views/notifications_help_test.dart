@@ -6,8 +6,11 @@ import 'package:escom_perdidos/data/models/report.dart';
 import 'package:escom_perdidos/data/models/user.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/repositories/found_items_repository.dart';
+import 'package:escom_perdidos/data/services/media_service.dart';
+import 'package:escom_perdidos/data/services/notification_service.dart';
 import 'package:escom_perdidos/viewmodels/auth_viewmodel.dart';
 import 'package:escom_perdidos/viewmodels/notifications_viewmodel.dart';
+import 'package:escom_perdidos/viewmodels/profile_viewmodel.dart';
 import 'package:escom_perdidos/viewmodels/recovery_viewmodel.dart';
 import 'package:escom_perdidos/viewmodels/reports_viewmodel.dart';
 import 'package:escom_perdidos/views/help/help_center_view.dart';
@@ -40,7 +43,18 @@ class _Auth implements AuthRepository {
     createdAt: DateTime(2026),
   );
   @override
+  Future<AppUser> updateProfile(AppUser user) async => user;
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Alerts extends NotificationService {
+  int permissionRequests = 0;
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return true;
+  }
 }
 
 class _Reports implements FoundItemsRepository {
@@ -64,6 +78,8 @@ void main() {
   late AuthViewModel auth;
   late ReportsViewModel reports;
   late _Reports reportsRepo;
+  late _Alerts alerts;
+  late ProfileViewModel profile;
   setUp(() async {
     repo = FakeNotificationsRepository(prefs: const NotificationPreferences());
     vm = NotificationsViewModel(repository: repo);
@@ -80,6 +96,13 @@ void main() {
     await auth.restoreSession();
     reportsRepo = _Reports();
     reports = ReportsViewModel(repository: reportsRepo);
+    alerts = _Alerts();
+    profile = ProfileViewModel(
+      repository: _Auth(),
+      auth: auth,
+      media: MediaService(),
+      notifications: alerts,
+    );
   });
   Future<void> pump(
     WidgetTester tester,
@@ -101,6 +124,7 @@ void main() {
           ChangeNotifierProvider(lazy: false, create: (_) => recovery),
           ChangeNotifierProvider(lazy: false, create: (_) => auth),
           ChangeNotifierProvider(lazy: false, create: (_) => reports),
+          ChangeNotifierProvider.value(value: profile),
         ],
         child: MaterialApp(
           theme: dark ? AppTheme.dark() : AppTheme.light(),
@@ -162,23 +186,33 @@ void main() {
       },
     );
   }
-  testWidgets(
-    'preferencias guardan categorías y avisan coincidencias futuras',
-    (tester) async {
-      await pump(tester, const NotificationPreferencesView());
-      await tester.tap(
-        find.widgetWithText(SwitchListTile, 'Mensajes privados'),
-      );
-      await tester.pumpAndSettle();
-      expect(repo.prefs.messages, isFalse);
-      expect(repo.saves, 1);
-      expect(find.text('Preferencias guardadas'), findsOneWidget);
-      expect(
-        find.textContaining('cuando las coincidencias estén disponibles'),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('preferencias guardan categorías y el interruptor del celular', (
+    tester,
+  ) async {
+    await pump(tester, const NotificationPreferencesView());
+    expect(find.text('Coincidencias'), findsNothing);
+    final systemSwitch = find.widgetWithText(
+      SwitchListTile,
+      'Notificaciones en el celular',
+    );
+    expect(tester.widget<SwitchListTile>(systemSwitch).value, isTrue);
+    await tester.tap(systemSwitch);
+    await tester.pumpAndSettle();
+    expect(auth.user!.notificationsEnabled, isFalse);
+    expect(alerts.permissionRequests, 0);
+    await tester.tap(systemSwitch);
+    await tester.pumpAndSettle();
+    expect(auth.user!.notificationsEnabled, isTrue);
+    expect(alerts.permissionRequests, 1);
+    final messages = find.widgetWithText(SwitchListTile, 'Mensajes privados');
+    await tester.ensureVisible(messages);
+    await tester.pumpAndSettle();
+    await tester.tap(messages);
+    await tester.pumpAndSettle();
+    expect(repo.prefs.messages, isFalse);
+    expect(repo.saves, 1);
+    expect(find.text('Preferencias guardadas'), findsOneWidget);
+  });
   testWidgets('centro marca leído y abre solicitud con permisos verificados', (
     tester,
   ) async {
