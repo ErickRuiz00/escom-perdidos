@@ -18,6 +18,7 @@ class Report {
     this.authorName,
     this.custody,
     this.photoObjectPath,
+    this.prefectureAt,
   });
 
   final String id;
@@ -44,7 +45,18 @@ class Report {
   /// Ruta privada de Storage, nunca una URL firmada ni una ruta local.
   final String? photoObjectPath;
 
+  /// Cuándo se declaró la entrega a Prefectura (lo fija la BD).
+  final DateTime? prefectureAt;
+
+  /// Días que una publicación en Prefectura sigue visible en el catálogo.
+  static const prefectureDays = 60;
+
   bool get isActive => status == ReportStatus.active;
+  bool get inPrefecture => custody == ItemCustody.prefecture;
+
+  /// Último día en que el catálogo muestra una publicación en Prefectura.
+  DateTime? get visibleUntil =>
+      prefectureAt?.add(const Duration(days: prefectureDays));
 
   Report copyWith({
     ReportType? type,
@@ -76,6 +88,7 @@ class Report {
       authorName: authorName,
       custody: custody ?? this.custody,
       photoObjectPath: clearRemotePhoto ? null : photoObjectPath,
+      prefectureAt: prefectureAt,
     );
   }
 
@@ -98,6 +111,9 @@ class Report {
     createdAt: DateTime.parse(row['created_at'] as String),
     updatedAt: DateTime.parse(row['updated_at'] as String),
     photoObjectPath: row['photo_path'] as String?,
+    prefectureAt: row['prefecture_at'] == null
+        ? null
+        : DateTime.parse(row['prefecture_at'] as String),
   );
 
   Map<String, dynamic> toRemote() => {

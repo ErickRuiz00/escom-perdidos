@@ -67,6 +67,8 @@ class _Reports implements FoundItemsRepository {
     int limit = FoundItemsRepository.pageSize,
   }) async => item == null || after != null ? [] : [item!];
   @override
+  Future<void> purgeInactivePhotos(Iterable<Report> mine) async {}
+  @override
   Future<List<Report>> fetchMine() async => [];
   @override
   Future<Report?> findById(String id) async => item?.id == id ? item : null;
@@ -174,7 +176,7 @@ void main() {
 
   for (final dark in [false, true]) {
     testWidgets(
-      'ayuda accesible y reporte reutiliza solicitudes, oscuro=$dark',
+      'ayuda accesible y el bloqueo lleva a solicitudes, oscuro=$dark',
       (tester) async {
         await pump(tester, const HelpCenterView(), dark: dark, scale: 2);
         await tap(tester, 'Prefectura');
@@ -183,9 +185,10 @@ void main() {
           findsOneWidget,
         );
         expect(tester.takeException(), isNull);
-        await tap(tester, 'Seguridad y abuso');
-        expect(find.textContaining('plazo garantizado'), findsOneWidget);
-        await tap(tester, 'Ir a mis solicitudes para reportar abuso');
+        expect(find.text('Coincidencias'), findsNothing);
+        await tap(tester, 'Seguridad');
+        expect(find.textContaining('Bloquear participante.'), findsWidgets);
+        await tap(tester, 'Ir a mis solicitudes');
         expect(find.byType(RecoveryHubView), findsOneWidget);
         expect(tester.takeException(), isNull);
       },

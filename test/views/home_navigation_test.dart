@@ -79,6 +79,8 @@ class _Reports implements FoundItemsRepository {
   }
 
   @override
+  Future<void> purgeInactivePhotos(Iterable<Report> mine) async {}
+  @override
   Future<List<Report>> fetchMine() async =>
       items.where((r) => r.userId == _user.id).toList();
   @override

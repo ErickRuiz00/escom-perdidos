@@ -101,6 +101,7 @@ class ReportsViewModel extends ChangeNotifier {
       }
       _recent = lists[0].where((r) => r.isActive).toList();
       _mine = lists[1];
+      unawaited(_repository.purgeInactivePhotos(_mine));
       _details
         ..clear()
         ..addEntries(

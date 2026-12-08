@@ -16,13 +16,15 @@ class MyReportsView extends StatelessWidget {
     final vm = context.watch<ReportsViewModel>();
     final uid = context.watch<AuthViewModel>().user?.id;
     final mine = uid == null ? const <Report>[] : vm.mine(uid);
-    const states = [
-      ReportStatus.active,
-      ReportStatus.withdrawn,
-      ReportStatus.returned,
+    // Prefectura es un estado final aunque siga activa unos días en Explorar.
+    final tabs = <(String, bool Function(Report))>[
+      (ReportStatus.active.label, (r) => r.isActive && !r.inPrefecture),
+      ('En Prefectura', (r) => r.isActive && r.inPrefecture),
+      (ReportStatus.withdrawn.label, (r) => r.status == ReportStatus.withdrawn),
+      (ReportStatus.returned.label, (r) => r.status == ReportStatus.returned),
     ];
     return DefaultTabController(
-      length: 3,
+      length: tabs.length,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Mis hallazgos'),
@@ -36,11 +38,8 @@ class MyReportsView extends StatelessWidget {
           bottom: TabBar(
             isScrollable: true,
             tabs: [
-              for (final status in states)
-                Tab(
-                  text:
-                      '${status.label} (${mine.where((r) => r.status == status).length})',
-                ),
+              for (final (label, test) in tabs)
+                Tab(text: '$label (${mine.where(test).length})'),
             ],
           ),
         ),
@@ -60,22 +59,20 @@ class MyReportsView extends StatelessWidget {
               )
             : TabBarView(
                 children: [
-                  for (final status in states)
+                  for (final (i, (_, test)) in tabs.indexed)
                     Builder(
                       builder: (context) {
-                        final items = mine
-                            .where((r) => r.status == status)
-                            .toList();
+                        final items = mine.where(test).toList();
                         if (items.isEmpty) {
                           return SingleChildScrollView(
                             child: EmptyState(
                               icon: Icons.inventory_2_outlined,
-                              title: status == ReportStatus.active
+                              title: i == 0
                                   ? 'No tienes hallazgos publicados'
                                   : 'Sin publicaciones en este estado',
                               message:
                                   'Tus publicaciones confirmadas aparecerán aquí. Los registros locales anteriores no se publican automáticamente.',
-                              action: status == ReportStatus.active
+                              action: i == 0
                                   ? FilledButton.tonalIcon(
                                       onPressed: onNewReport,
                                       icon: const Icon(Icons.add_rounded),
