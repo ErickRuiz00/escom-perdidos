@@ -144,7 +144,9 @@ La custodia es independiente del estado. Alumno → Prefectura registra una
 declaración y termina la coordinación por parte del alumno; la publicación
 permanece activa. No equivale a recepción verificada ni devolución confirmada.
 El cliente no puede revertir esa declaración a Alumno. No se implementan códigos
-ni un endpoint para confirmar devoluciones.
+ni un endpoint para confirmar devoluciones. Desde
+`202612070002_recovery_lifecycle.sql`, `prefecture_at` registra la fecha de la
+declaración y el catálogo la muestra solo 60 días; el autor la sigue viendo.
 
 El catálogo no consulta ni combina `profiles`: no expone boletas, correos,
 teléfonos, nombres privados o avatares de autores. Conserva el saludo y Perfil
@@ -169,6 +171,9 @@ tampoco debe incluir información personal.
 - No se permite UPDATE de objetos. Un reemplazo usa otra ruta; después de
   confirmar el cambio en la fila se intenta borrar el objeto anterior. La
   política impide borrar una foto que siga vinculada a una publicación.
+- Al retirar o devolver, el trigger deja `photo_path` en `null` y la app borra
+  el archivo (al retirar, y con un barrido de las devoluciones recientes al
+  cargar Mis hallazgos).
 - Las restricciones de este bucket también bloquean políticas permisivas
   amplias preexistentes de Storage, sin restringir otros buckets. La suite SQL
   prueba expresamente ese escenario.
