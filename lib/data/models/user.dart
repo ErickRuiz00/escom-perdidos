@@ -8,7 +8,7 @@ class AppUser {
     required this.createdAt,
     this.boleta,
     this.phone,
-    this.avatarPath,
+    this.avatarObjectPath,
     this.avatarUrl,
     this.notificationsEnabled = true,
     this.darkMode = false,
@@ -24,10 +24,10 @@ class AppUser {
   final String? boleta;
   final String? phone;
 
-  /// Foto tomada/elegida en el dispositivo.
-  final String? avatarPath;
+  /// Ruta privada del avatar en Storage (`profile-avatars`).
+  final String? avatarObjectPath;
 
-  /// Foto remota del proveedor OAuth (si existe).
+  /// URL firmada del avatar, o la foto del proveedor OAuth (si existe).
   final String? avatarUrl;
   final bool notificationsEnabled;
   final bool darkMode;
@@ -43,7 +43,6 @@ class AppUser {
     String? name,
     String? boleta,
     String? phone,
-    String? avatarPath,
     bool? notificationsEnabled,
     bool? darkMode,
   }) {
@@ -55,7 +54,7 @@ class AppUser {
       createdAt: createdAt,
       boleta: boleta ?? this.boleta,
       phone: phone ?? this.phone,
-      avatarPath: avatarPath ?? this.avatarPath,
+      avatarObjectPath: avatarObjectPath,
       avatarUrl: avatarUrl,
       notificationsEnabled: notificationsEnabled ?? this.notificationsEnabled,
       darkMode: darkMode ?? this.darkMode,

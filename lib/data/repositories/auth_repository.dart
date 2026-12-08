@@ -2,27 +2,24 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
-import 'package:sqflite/sqflite.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
 
 import '../../core/errors/app_exception.dart';
 import '../../core/config/env.dart';
-import '../local/app_database.dart';
+import '../models/publication_photo.dart';
 import '../models/user.dart';
 import '../services/supabase_service.dart';
 import '../services/auth_link_service.dart';
 
-/// Supabase owns credentials and sessions. SQLite only keeps the
-/// device-local avatar path.
+/// Supabase owns credentials, sessions, profiles and avatars.
 class AuthRepository {
   AuthRepository({
-    required AppDatabase database,
     required SupabaseService supabase,
     this.emailOtpEnabled = Env.supabaseEmailOtpEnabled,
-  }) : _database = database,
-       _supabase = supabase;
+  }) : _supabase = supabase;
 
-  final AppDatabase _database;
+  static const avatarBucket = 'profile-avatars';
+  static const _avatarUrlTtl = 60 * 60 * 24;
   final SupabaseService _supabase;
   final bool emailOtpEnabled;
   sb.SupabaseClient? _recoveryClient;
@@ -223,10 +220,17 @@ class AuthRepository {
         'Vuelve a iniciar sesión para cambiar la contraseña.',
       );
     }
-    await client.auth.signInWithPassword(
-      email: current.email!,
-      password: currentPassword,
-    );
+    // Verify the current password with a throwaway client: signing in again on
+    // the app client would rotate its session and emit a new signedIn event.
+    final verifier = _supabase.createRecoveryClient();
+    try {
+      await verifier.auth.signInWithPassword(
+        email: current.email!,
+        password: currentPassword,
+      );
+    } finally {
+      await _disposeTemporary(verifier);
+    }
     await client.auth.updateUser(sb.UserAttributes(password: newPassword));
   });
 
@@ -247,9 +251,79 @@ class AuthRepository {
         .eq('id', user.id)
         .select('id')
         .single();
-    await _cacheUser(user);
     return _loadProfile(client.auth.currentUser!);
   });
+
+  /// Uploads a new avatar, links it to the profile and removes the old one.
+  Future<AppUser> updateAvatar(String localPath) => _guard(() async {
+    final client = _supabase.client;
+    final uid = client.auth.currentUser?.id;
+    if (uid == null) {
+      throw const AuthException(
+        'Vuelve a iniciar sesión para cambiar tu foto.',
+      );
+    }
+    final photo = await PublicationPhoto.read(localPath);
+    final path = '$uid/${photo.assetId}.${photo.extension}';
+    final previous = await client
+        .from('profiles')
+        .select('avatar_path')
+        .eq('id', uid)
+        .maybeSingle();
+    if (previous == null) {
+      throw const StorageException('No existe tu perfil en Supabase.');
+    }
+    final oldPath = previous['avatar_path'] as String?;
+    if (oldPath != path) {
+      try {
+        await client.storage
+            .from(avatarBucket)
+            .uploadBinary(
+              path,
+              photo.bytes,
+              fileOptions: sb.FileOptions(
+                contentType: photo.mimeType,
+                upsert: false,
+              ),
+            );
+      } on sb.StorageException catch (error) {
+        // Retrying the same picture reuses the same content-derived path.
+        if (error.statusCode != '409' && error.error != 'Duplicate') rethrow;
+      }
+      try {
+        await client
+            .from('profiles')
+            .update({'avatar_path': path})
+            .eq('id', uid)
+            .select('id')
+            .single();
+      } catch (_) {
+        await _removeAvatar(path);
+        rethrow;
+      }
+      if (oldPath != null) await _removeAvatar(oldPath);
+    }
+    return _loadProfile(client.auth.currentUser!);
+  });
+
+  Future<void> _removeAvatar(String path) async {
+    try {
+      await _supabase.client.storage.from(avatarBucket).remove([path]);
+    } catch (_) {
+      // An orphaned file never turns a confirmed profile change into an error.
+    }
+  }
+
+  Future<String?> _signedAvatarUrl(String? path) async {
+    if (path == null) return null;
+    try {
+      return await _supabase.client.storage
+          .from(avatarBucket)
+          .createSignedUrl(path, _avatarUrlTtl);
+    } catch (_) {
+      return null; // The initials are shown instead of failing the login.
+    }
+  }
 
   Future<AppUser> _loadProfile(sb.User identity) async {
     final row = await _supabase.client
@@ -263,15 +337,8 @@ class AuthRepository {
         'Pide al administrador ejecutar la migración de profiles.',
       );
     }
-    final db = await _database.database;
-    final cached = await db.query(
-      'users',
-      columns: ['avatar_path'],
-      where: 'id = ?',
-      whereArgs: [identity.id],
-      limit: 1,
-    );
-    final user = AppUser(
+    final avatarPath = row['avatar_path'] as String?;
+    return AppUser(
       id: identity.id,
       name: row['name'] as String,
       email: identity.email ?? '',
@@ -279,22 +346,11 @@ class AuthRepository {
       createdAt: DateTime.parse(identity.createdAt),
       boleta: row['boleta'] as String?,
       phone: row['phone'] as String?,
-      avatarPath: cached.isEmpty
-          ? null
-          : cached.first['avatar_path'] as String?,
+      avatarObjectPath: avatarPath,
+      avatarUrl: await _signedAvatarUrl(avatarPath),
       notificationsEnabled: row['notifications_enabled'] as bool,
       darkMode: row['dark_mode'] as bool,
     );
-    await _cacheUser(user);
-    return user;
-  }
-
-  Future<void> _cacheUser(AppUser user) async {
-    final db = await _database.database;
-    await db.insert('users', {
-      'id': user.id,
-      'avatar_path': user.avatarPath,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
 
   Future<T> _guard<T>(Future<T> Function() action) async {
@@ -339,9 +395,9 @@ class AuthRepository {
         'Revisa la migración de profiles y sus políticas RLS.',
         cause: e,
       );
-    } on DatabaseException catch (e) {
+    } on sb.StorageException catch (e) {
       throw StorageException(
-        'No se pudo guardar el perfil en este dispositivo.',
+        'No se pudo guardar tu foto. Revisa tu conexión y reintenta.',
         cause: e,
       );
     } on http.ClientException catch (e) {

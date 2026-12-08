@@ -1,15 +1,15 @@
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-/// Caché SQLite del dispositivo: ruta local del avatar y último clima.
-/// Los hallazgos, perfiles y credenciales viven en Supabase.
+/// Caché SQLite del dispositivo con el último clima consultado.
+/// Los hallazgos, perfiles, avatares y credenciales viven en Supabase.
 class AppDatabase {
   AppDatabase({DatabaseFactory? factory, String? path})
     : _factory = factory ?? databaseFactory,
       _path = path;
 
   static const _name = 'escom_perdidos.db';
-  static const _version = 3;
+  static const _version = 4;
 
   final DatabaseFactory _factory;
   final String? _path;
@@ -26,7 +26,7 @@ class AppDatabase {
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: _onCreate,
         onUpgrade: (db, oldVersion, newVersion) async {
-          if (oldVersion < 3) await _dropLegacyTables(db);
+          if (oldVersion < 4) await _dropLegacyTables(db);
         },
       ),
     );
@@ -34,17 +34,9 @@ class AppDatabase {
 
   Future<void> _onCreate(Database db, int version) async {
     final batch = db.batch();
-    _createUsers(batch);
     _createWeatherCache(batch);
     await batch.commit(noResult: true);
   }
-
-  static void _createUsers(Batch batch) => batch.execute('''
-      CREATE TABLE users (
-        id TEXT PRIMARY KEY,
-        avatar_path TEXT
-      )
-    ''');
 
   static void _createWeatherCache(Batch batch) => batch.execute('''
       CREATE TABLE IF NOT EXISTS weather_cache (
@@ -56,18 +48,12 @@ class AppDatabase {
       )
     ''');
 
-  /// v1/v2 guardaban cuentas locales (hash y sal de contraseña) y reportes
-  /// locales. Solo se conserva la ruta del avatar de cada cuenta.
+  /// v1/v2 guardaban cuentas locales (hash y sal de contraseña) y reportes;
+  /// v3, la ruta local del avatar. Ya no se conserva nada de eso.
   static Future<void> _dropLegacyTables(Database db) async {
     final batch = db.batch();
     batch.execute('DROP TABLE IF EXISTS reports');
-    batch.execute('ALTER TABLE users RENAME TO users_legacy');
-    _createUsers(batch);
-    batch.execute(
-      'INSERT INTO users (id, avatar_path) '
-      'SELECT id, avatar_path FROM users_legacy',
-    );
-    batch.execute('DROP TABLE users_legacy');
+    batch.execute('DROP TABLE IF EXISTS users');
     _createWeatherCache(batch);
     await batch.commit(noResult: true);
   }

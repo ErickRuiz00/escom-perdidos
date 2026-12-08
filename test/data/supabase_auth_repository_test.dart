@@ -2,17 +2,17 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:escom_perdidos/core/errors/app_exception.dart';
-import 'package:escom_perdidos/data/local/app_database.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/services/supabase_service.dart';
 import 'package:escom_perdidos/data/services/auth_link_service.dart';
 import 'package:escom_perdidos/viewmodels/auth_viewmodel.dart';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
-
-import '../helpers.dart';
 
 const _id = 'd552bd44-18b0-48be-8077-87c2c087455d';
 
@@ -40,6 +40,7 @@ class _Backend {
   bool missingProfile = false;
   bool rejectProfile = false;
   bool rejectLink = false;
+  final avatars = <String>{};
   final profile = <String, dynamic>{
     'id': _id,
     'name': 'Ana López',
@@ -98,10 +99,14 @@ class _Backend {
         ),
         httpClient: MockClient((request) async {
           requests.add(request);
-          final body = request.body.isEmpty
+          final path = request.url.path;
+          // Avatar uploads carry raw image bytes, not JSON.
+          final binary =
+              request.method == 'POST' &&
+              path.startsWith('/storage/v1/object/profile-avatars/');
+          final body = binary || request.body.isEmpty
               ? <String, dynamic>{}
               : jsonDecode(request.body) as Map<String, dynamic>;
-          final path = request.url.path;
           Object response;
           var status = 200;
           if (path.endsWith('/signup')) {
@@ -134,6 +139,21 @@ class _Backend {
             } else {
               response = missingProfile ? [] : [profile];
             }
+          } else if (path.startsWith('/storage/v1/object/sign/')) {
+            response = {
+              'signedURL':
+                  '${path.substring('/storage/v1'.length)}?token=signed',
+            };
+          } else if (path == '/storage/v1/object/profile-avatars' &&
+              request.method == 'DELETE') {
+            avatars.removeAll((body['prefixes'] as List).cast<String>());
+            response = [];
+          } else if (path.startsWith('/storage/v1/object/profile-avatars/') &&
+              request.method == 'POST') {
+            avatars.add(
+              path.substring('/storage/v1/object/profile-avatars/'.length),
+            );
+            response = {'Key': path.substring('/storage/v1/object/'.length)};
           } else if (path.endsWith('/logout')) {
             status = 204;
             response = {};
@@ -164,18 +184,15 @@ class _Backend {
 }
 
 void main() {
-  late AppDatabase database;
   late _Backend backend;
   late sb.SupabaseClient client;
   late AuthRepository repository;
 
   setUp(() {
-    database = memoryDatabase();
     backend = _Backend();
     client = backend.client();
     repository = AuthRepository(
       emailOtpEnabled: true,
-      database: database,
       supabase: SupabaseService(
         client: client,
         recoveryClientFactory: backend.client,
@@ -186,14 +203,10 @@ void main() {
   tearDown(() async {
     await repository.cancelPasswordRecovery();
     await client.dispose();
-    await database.close();
   });
 
   test('missing config never accepts local credentials', () async {
-    final unavailable = AuthRepository(
-      database: database,
-      supabase: SupabaseService(),
-    );
+    final unavailable = AuthRepository(supabase: SupabaseService());
     final vm = AuthViewModel(unavailable);
     addTearDown(vm.dispose);
     await vm.restoreSession();
@@ -258,7 +271,6 @@ void main() {
       final body = jsonDecode(backend.requests.single.body);
       expect(body['email'], 'ana@example.org');
       expect(body['password'], 'Password2026');
-      expect(await (await database.database).query('users'), isEmpty);
     },
   );
 
@@ -276,22 +288,50 @@ void main() {
     },
   );
 
-  test('login caches only the UUID and the device avatar path', () async {
-    final db = await database.database;
+  Future<String> avatarFile(int color) async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(ui.Color(color), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(2, 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    final dir = await Directory.systemTemp.createTemp('avatar-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/avatar.png';
+    await File(path).writeAsBytes(data!.buffer.asUint8List());
+    return path;
+  }
+
+  test('profile edits never send the avatar path', () async {
     final user = await repository.login('ana@example.org', 'Password2026');
-    expect(user.email, 'ana@example.org');
-    expect(await db.query('users'), [
-      {'id': _id, 'avatar_path': null},
-    ]);
+    expect(user.avatarUrl, isNull);
     await repository.updateProfile(
-      user.copyWith(name: 'Ana nueva', darkMode: true, avatarPath: '/a.jpg'),
+      user.copyWith(name: 'Ana nueva', darkMode: true),
     );
-    expect(await db.query('users'), [
-      {'id': _id, 'avatar_path': '/a.jpg'},
-    ]);
     expect(backend.profile['dark_mode'], isTrue);
     expect(backend.profile.containsKey('avatar_path'), isFalse);
   });
+
+  test(
+    'avatar is uploaded to Storage, linked to the profile and replaces the old one',
+    () async {
+      await repository.login('ana@example.org', 'Password2026');
+      final first = await repository.updateAvatar(await avatarFile(0xff0055a5));
+      final firstPath = first.avatarObjectPath!;
+      expect(firstPath, matches(RegExp('^$_id/[0-9a-f-]{36}[.]png\$')));
+      expect(backend.profile['avatar_path'], firstPath);
+      expect(backend.avatars, {firstPath});
+      expect(first.avatarUrl, contains('profile-avatars/$firstPath'));
+
+      final second = await repository.updateAvatar(
+        await avatarFile(0xffaa0033),
+      );
+      expect(second.avatarObjectPath, isNot(firstPath));
+      expect(backend.profile['avatar_path'], second.avatarObjectPath);
+      expect(backend.avatars, {second.avatarObjectPath});
+    },
+  );
 
   test(
     'login errors and missing/RLS denied profiles never authorize Home',
@@ -325,7 +365,6 @@ void main() {
       addTearDown(restarted.dispose);
       await restarted.auth.recoverSession(storedSession);
       final restored = AuthRepository(
-        database: database,
         supabase: SupabaseService(client: restarted),
       );
       expect((await restored.restoreSession())?.id, _id);
@@ -400,6 +439,13 @@ void main() {
       );
       expect(backend.requests.any((r) => r.method == 'PUT'), isFalse);
       backend.rejectLogin = false;
+      final events = <sb.AuthChangeEvent>[];
+      final subscription = client.auth.onAuthStateChange.listen(
+        (state) => events.add(state.event),
+      );
+      addTearDown(subscription.cancel);
+      await Future<void>.delayed(Duration.zero);
+      events.clear();
       await repository.changePassword(
         userId: user.id,
         currentPassword: 'Password2026',
@@ -408,6 +454,11 @@ void main() {
       final update = backend.requests.lastWhere((r) => r.method == 'PUT');
       expect(jsonDecode(update.body)['password'], 'NewPassword2026');
       expect(update.url.path, '/auth/v1/user');
+      // The check runs on a throwaway client: the app session never signs in
+      // again, it only receives the password update.
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isNot(contains(sb.AuthChangeEvent.signedIn)));
+      expect(events, contains(sb.AuthChangeEvent.userUpdated));
     },
   );
 
@@ -415,7 +466,6 @@ void main() {
     'standard signup/resend/recovery use callbacks without editable templates',
     () async {
       final standard = AuthRepository(
-        database: database,
         supabase: SupabaseService(client: client),
       );
       expect(standard.emailOtpEnabled, isFalse);
@@ -458,7 +508,6 @@ void main() {
     () async {
       expect(await repository.openAuthLink(backend.link('signup')), isFalse);
       expect(client.auth.currentSession, isNull);
-      expect(await (await database.database).query('users'), isEmpty);
       expect(
         backend.requests.any(
           (r) => r.method == 'GET' && r.url.path.endsWith('/user'),
@@ -556,7 +605,6 @@ void main() {
       final pkceClient = backend.client(pkceStorage: storage);
       addTearDown(pkceClient.dispose);
       final pkceRepository = AuthRepository(
-        database: database,
         supabase: SupabaseService(
           client: pkceClient,
           recoveryClientFactory: () => backend.client(pkceStorage: storage),
@@ -608,7 +656,6 @@ void main() {
       final pkceClient = backend.client(pkceStorage: storage);
       addTearDown(pkceClient.dispose);
       final pkceRepository = AuthRepository(
-        database: database,
         supabase: SupabaseService(
           client: pkceClient,
           recoveryClientFactory: () => backend.client(pkceStorage: storage),
