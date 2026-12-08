@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:escom_perdidos/data/models/report.dart';
+import 'package:escom_perdidos/data/models/report_filter.dart';
 import 'package:escom_perdidos/data/repositories/found_items_repository.dart';
 import 'package:escom_perdidos/viewmodels/reports_viewmodel.dart';
 import 'package:escom_perdidos/views/widgets/remote_report_image.dart';
@@ -12,7 +13,11 @@ import 'package:provider/provider.dart';
 class _Photos implements FoundItemsRepository {
   final pending = <Completer<String>>[];
   @override
-  Future<List<Report>> fetchAll() async => [];
+  Future<List<Report>> fetchCatalog(
+    ReportFilter filter, {
+    Report? after,
+    int limit = FoundItemsRepository.pageSize,
+  }) async => [];
   @override
   Future<List<Report>> fetchMine() async => [];
   @override

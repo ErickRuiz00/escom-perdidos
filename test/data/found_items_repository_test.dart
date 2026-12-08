@@ -47,7 +47,6 @@ class Backend {
   bool loseInsertReply = false;
   bool loseUpdateReply = false;
   bool failUpload = false;
-  bool overlapPages = false;
   int inserts = 0;
   String sessionOwner = uid;
   Future<void> Function()? onNextRead;
@@ -78,6 +77,84 @@ class Backend {
     request: requests.last,
     headers: {'content-type': 'application/json'},
   );
+
+  /// Subconjunto de PostgREST que usa el catálogo: ilike repetido sobre
+  /// search_text, eq, gte/lte, order compuesto y el cursor `or`.
+  List<Map<String, dynamic>> catalogQuery(
+    List<Map<String, dynamic>> rows,
+    Uri url,
+  ) {
+    String searchText(Map<String, dynamic> r) => ReportFilter.normalize(
+      '${r['title']} ${r['description']} ${r['zone']} '
+      '${ItemCategory.values.byName(r['category'] as String).label}',
+    );
+    Comparable value(Map<String, dynamic> r, String column) =>
+        column == 'title' ? r[column] as String : '${r[column]}';
+    var result = rows;
+    final all = url.queryParametersAll;
+    for (final pattern in all['search_text'] ?? const <String>[]) {
+      final word = pattern
+          .substring('ilike.%'.length, pattern.length - 1)
+          .replaceAllMapped(RegExp(r'\\(.)'), (m) => m[1]!);
+      result = result.where((r) => searchText(r).contains(word)).toList();
+    }
+    for (final column in ['category', 'zone']) {
+      final filter = url.queryParameters[column];
+      if (filter != null) {
+        result = result.where((r) => 'eq.${r[column]}' == filter).toList();
+      }
+    }
+    for (final filter in all['found_on'] ?? const <String>[]) {
+      final day = filter.substring(4);
+      result = result.where((r) {
+        final current = r['found_on'] as String;
+        return filter.startsWith('gte.')
+            ? current.compareTo(day) >= 0
+            : current.compareTo(day) <= 0;
+      }).toList();
+    }
+    final order = url.queryParameters['order'];
+    final keys = order == null
+        ? <(String, bool)>[]
+        : [
+            for (final part in order.split(','))
+              (part.split('.').first, part.split('.')[1] == 'asc'),
+          ];
+    int compare(Map<String, dynamic> a, Map<String, dynamic> b) {
+      for (final (column, ascending) in keys) {
+        final c = value(a, column).compareTo(value(b, column));
+        if (c != 0) return ascending ? c : -c;
+      }
+      return 0;
+    }
+
+    result.sort(compare);
+    final cursor = url.queryParameters['or'];
+    if (cursor != null) {
+      final match = RegExp(
+        r'^\((\w+)\.(lt|gt)\."((?:[^"\\]|\\.)*)",and\(\w+\.eq\."(?:[^"\\]|\\.)*",id\.gt\.([\w-]+)\)\)$',
+      ).firstMatch(cursor)!;
+      final column = match[1]!;
+      final lastValue = match[3]!.replaceAllMapped(
+        RegExp(r'\\(.)'),
+        (m) => m[1]!,
+      );
+      final lastId = match[4]!;
+      // created_at llega como ISO UTC; se compara como instante.
+      int against(Map<String, dynamic> r) => column == 'created_at'
+          ? DateTime.parse(
+              r[column] as String,
+            ).compareTo(DateTime.parse(lastValue))
+          : value(r, column).compareTo(lastValue);
+      result = result.where((r) {
+        final c = against(r);
+        final after = match[2] == 'gt' ? c > 0 : c < 0;
+        return after || (c == 0 && (r['id'] as String).compareTo(lastId) > 0);
+      }).toList();
+    }
+    return result;
+  }
+
   Future<http.Response> handle(http.Request request) async {
     requests.add(request);
     final path = request.url.path;
@@ -184,6 +261,7 @@ class Backend {
               .toList();
         }
       }
+      if (request.method == 'GET') found = catalogQuery(found, request.url);
       if (request.method == 'PATCH') {
         if (failWrite) return json({'code': '42501', 'message': 'denied'}, 403);
         final data = jsonDecode(request.body) as Map<String, dynamic>;
@@ -210,8 +288,7 @@ class Backend {
       }
       final offset = int.tryParse(query['offset'] ?? '') ?? 0;
       final limit = int.tryParse(query['limit'] ?? '') ?? found.length;
-      final start = overlapPages && offset > 0 ? offset - 1 : offset;
-      return json(found.skip(start).take(limit).toList());
+      return json(found.skip(offset).take(limit).toList());
     }
     throw StateError('Unexpected request ${request.method} $path');
   }
@@ -264,7 +341,7 @@ void main() {
           identifier: '22222222-2222-4222-8222-222222222222',
         ),
       );
-      expect(await repository.fetchAll(), hasLength(2));
+      expect(await repository.fetchCatalog(const ReportFilter()), hasLength(2));
       expect(await repository.fetchMine(), hasLength(1));
       final reads = backend.requests
           .where((r) => r.url.path.startsWith('/rest/'))
@@ -344,30 +421,155 @@ void main() {
     },
   );
 
+  Report numbered(int index, {DateTime? createdAt}) => fixture(
+    identifier: '11111111-1111-4111-8111-${index.toString().padLeft(12, '0')}',
+  ).copyWithCreated(createdAt ?? DateTime.utc(2026, 1, 1, 0, index));
+
   test(
-    'paginación recorre más de 200 filas y deduplica páginas solapadas',
+    'catálogo pide páginas de 20 por cursor y las nuevas no desplazan páginas',
     () async {
-      for (var index = 0; index < 201; index++) {
-        final identifier =
-            '11111111-1111-4111-8111-${index.toString().padLeft(12, '0')}';
-        backend.rows[identifier] = backend.remote(
-          fixture(identifier: identifier),
-        );
+      for (var index = 0; index < 45; index++) {
+        final r = numbered(index);
+        backend.rows[r.id] = backend.remote(r);
       }
-      backend.overlapPages = true;
-      final found = await repository.fetchAll();
-      expect(found, hasLength(201));
-      expect(found.map((r) => r.id).toSet(), hasLength(201));
-      final reads = backend.requests.where(
-        (r) => r.url.path == '/rest/v1/found_items',
-      );
-      expect(reads.map((r) => r.url.queryParameters['offset']), ['0', '200']);
+      const filter = ReportFilter();
+      final first = await repository.fetchCatalog(filter);
+      expect(first, hasLength(20));
+      expect(first.first.id, numbered(44).id, reason: 'más reciente primero');
+      // Una publicación nueva entre páginas no repite ni salta filas.
+      final fresh = numbered(99, createdAt: DateTime.utc(2027));
+      backend.rows[fresh.id] = backend.remote(fresh);
+      final second = await repository.fetchCatalog(filter, after: first.last);
+      final third = await repository.fetchCatalog(filter, after: second.last);
+      final ids = [...first, ...second, ...third].map((r) => r.id).toList();
+      expect(second, hasLength(20));
+      expect(third, hasLength(5));
+      expect(ids.toSet(), hasLength(45));
+      expect(ids, isNot(contains(fresh.id)));
+      final reads = backend.requests
+          .where((r) => r.url.path == '/rest/v1/found_items')
+          .toList();
       expect(
-        reads.every((r) => r.url.queryParameters['limit'] == '200'),
+        reads.every((r) => r.url.queryParameters['limit'] == '20'),
         isTrue,
+      );
+      expect(reads.first.url.queryParameters['or'], isNull);
+      expect(reads[1].url.queryParameters['or'], startsWith('(created_at.lt.'));
+      expect(
+        reads.first.url.queryParameters['order'],
+        'created_at.desc.nullslast,id.asc.nullslast',
       );
     },
   );
+
+  test(
+    'Explorar pagina con scroll e Inicio reutiliza la primera página',
+    () async {
+      for (var index = 0; index < 25; index++) {
+        final r = numbered(index);
+        backend.rows[r.id] = backend.remote(r);
+      }
+      final vm = ReportsViewModel(repository: repository);
+      addTearDown(vm.dispose);
+      vm.bindUser(uid);
+      await Future<void>.delayed(Duration.zero);
+      await vm.load();
+      bool catalogRead(http.Request r) =>
+          r.url.path == '/rest/v1/found_items' &&
+          r.url.queryParameters['status'] == 'eq.active';
+      final firstReads = backend.requests.where(catalogRead).length;
+      expect(vm.catalog, hasLength(20));
+      expect(vm.recentFound, hasLength(20));
+      expect(vm.catalogHasMore, isTrue);
+      await vm.loadMoreCatalog();
+      expect(vm.catalog, hasLength(25));
+      expect(vm.catalog.map((r) => r.id).toSet(), hasLength(25));
+      expect(vm.catalogHasMore, isFalse);
+      expect(vm.recentFound, hasLength(20), reason: 'Inicio no crece');
+      await vm.loadMoreCatalog();
+      expect(
+        backend.requests.where(catalogRead).length,
+        firstReads + 1,
+        reason: 'sin más páginas no consulta',
+      );
+      await vm.search(const ReportFilter(query: 'termo'));
+      expect(vm.catalogFilter.query, 'termo');
+      expect(vm.catalog, hasLength(20));
+      await vm.search(const ReportFilter(query: 'audifonos'));
+      expect(vm.catalog, isEmpty);
+      expect(vm.recentFound, hasLength(20));
+    },
+  );
+
+  test('una búsqueda anterior que responde tarde no pisa la actual', () async {
+    final source = SlowRepository();
+    final vm = ReportsViewModel(repository: source);
+    addTearDown(vm.dispose);
+    vm.bindUser(uid);
+    await Future<void>.delayed(Duration.zero);
+    await vm.search(const ReportFilter(query: 'llaves'));
+    source.pendingLoad.complete([fixture()]);
+    await Future<void>.delayed(Duration.zero);
+    expect(vm.catalogFilter.query, 'llaves');
+    expect(vm.catalog, isEmpty);
+    expect(vm.catalogLoading, isFalse);
+  });
+
+  test('búsqueda, filtros y orden se resuelven en el servidor', () async {
+    final keys = fixture(identifier: '33333333-3333-4333-8333-333333333333')
+        .copyWith(
+          title: 'Llaves, (casa) "Tec"',
+          description: 'Llavero con un dije de cafetería',
+          category: ItemCategory.keys,
+          location: 'Cafetería',
+          eventDate: DateTime(2026, 2, 10),
+        );
+    backend.rows[keys.id] = backend.remote(keys);
+    backend.rows[id] = backend.remote(fixture());
+    final filter = ReportFilter(
+      query: '  CAFETERÍA 100%_ ',
+      category: ItemCategory.keys,
+      location: 'Cafetería',
+      foundFrom: DateTime(2026, 2, 1),
+      foundTo: DateTime(2026, 2, 28),
+      sort: ReportSort.title,
+    );
+    expect(filter.words, ['cafeteria', '100%_']);
+    expect(await repository.fetchCatalog(filter), isEmpty);
+    final read = backend.requests.last.url;
+    expect(read.queryParametersAll['search_text'], [
+      'ilike.%cafeteria%',
+      r'ilike.%100\%\_%',
+    ]);
+    expect(read.queryParameters['category'], 'eq.keys');
+    expect(read.queryParameters['zone'], 'eq.Cafetería');
+    expect(read.queryParametersAll['found_on'], [
+      'gte.2026-02-01',
+      'lte.2026-02-28',
+    ]);
+    expect(
+      read.queryParameters['order'],
+      'title.asc.nullslast,id.asc.nullslast',
+    );
+
+    final match = await repository.fetchCatalog(
+      filter.copyWith(query: 'cafeteria llaves'),
+    );
+    expect(
+      match.single.id,
+      keys.id,
+      reason: 'incluye la etiqueta de categoría',
+    );
+    // El cursor de un título con comas, paréntesis y comillas va entrecomillado.
+    expect(
+      await repository.fetchCatalog(filter.copyWith(query: ''), after: keys),
+      isEmpty,
+    );
+    expect(
+      backend.requests.last.url.queryParameters['or'],
+      r'(title.gt."Llaves, (casa) \"Tec\"",and(title.eq."Llaves, (casa) \"Tec\"",id.gt.33333333-3333-4333-8333-333333333333))',
+    );
+  });
 
   test(
     'detalle y URL firmada rechazan respuestas de la cuenta anterior',
@@ -432,7 +634,7 @@ void main() {
         ReportStatus.withdrawn,
       );
       expect(backend.rows, hasLength(1));
-      expect(await repository.fetchAll(), isEmpty);
+      expect(await repository.fetchCatalog(const ReportFilter()), isEmpty);
       expect(await repository.fetchMine(), hasLength(1));
     },
   );
@@ -529,7 +731,7 @@ void main() {
     );
     final latest = await repository.findById(id);
     expect((await repository.withdraw(latest!)).status, ReportStatus.withdrawn);
-    expect(await repository.fetchAll(), isEmpty);
+    expect(await repository.fetchCatalog(const ReportFilter()), isEmpty);
     expect(await repository.fetchMine(), hasLength(1));
     expect(backend.requests.any((r) => r.method == 'DELETE'), isFalse);
   });
@@ -642,20 +844,6 @@ void main() {
       throwsA(isA<AppException>()),
     );
   });
-  test('filtro de fechas incluye ambos extremos y limpiar los elimina', () {
-    final r = fixture();
-    final filter = ReportFilter(
-      foundFrom: DateTime(2026, 1, 1),
-      foundTo: DateTime(2026, 1, 1),
-    );
-    expect(filter.apply([r]), hasLength(1));
-    expect(
-      filter.copyWith(foundFrom: () => DateTime(2026, 1, 2)).apply([r]),
-      isEmpty,
-    );
-    expect(filter.clearFilters().activeCount, 0);
-  });
-
   test(
     'una respuesta tardía de la cuenta anterior no rellena el catálogo de otra sesión',
     () async {
@@ -668,7 +856,7 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       source.pendingLoad.complete([fixture()]);
       await Future<void>.delayed(Duration.zero);
-      expect(vm.communityFound, isEmpty);
+      expect(vm.recentFound, isEmpty);
       expect(vm.byId(id), isNull);
       expect(vm.mine(uid), isEmpty);
     },
@@ -710,7 +898,7 @@ void main() {
       source.pendingSave.complete(source.sent!);
       expect(await first, isNull);
       expect(form.savedReport!.id, source.sent!.id);
-      expect(vm.communityFound.single.id, source.sent!.id);
+      expect(vm.recentFound.single.id, source.sent!.id);
     },
   );
 
@@ -752,8 +940,11 @@ class SlowRepository implements FoundItemsRepository {
   int creates = 0;
   Report? sent;
   @override
-  Future<List<Report>> fetchAll() =>
-      reads++ == 0 ? pendingLoad.future : Future.value([]);
+  Future<List<Report>> fetchCatalog(
+    ReportFilter filter, {
+    Report? after,
+    int limit = FoundItemsRepository.pageSize,
+  }) => reads++ == 0 ? pendingLoad.future : Future.value([]);
   @override
   Future<List<Report>> fetchMine() async => [];
   @override
@@ -769,4 +960,22 @@ class SlowRepository implements FoundItemsRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+extension on Report {
+  // `this.` explícito: la constante global `id` del test ocultaría el campo.
+  Report copyWithCreated(DateTime createdAt) => Report(
+    id: this.id,
+    userId: userId,
+    type: type,
+    title: title,
+    description: description,
+    category: category,
+    location: location,
+    eventDate: eventDate,
+    status: status,
+    custody: custody,
+    createdAt: createdAt,
+    updatedAt: updatedAt,
+  );
 }

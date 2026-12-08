@@ -1,6 +1,7 @@
 import 'package:escom_perdidos/core/constants/escom.dart';
 import 'package:escom_perdidos/core/theme/app_theme.dart';
 import 'package:escom_perdidos/data/models/report.dart';
+import 'package:escom_perdidos/data/models/report_filter.dart';
 import 'package:escom_perdidos/data/models/app_notification.dart';
 import 'package:escom_perdidos/data/models/user.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
@@ -57,9 +58,26 @@ class _Auth implements AuthRepository {
 class _Reports implements FoundItemsRepository {
   final items = <Report>[];
   bool rejectWrite = false;
+
+  /// Catálogo en memoria con la misma búsqueda que el servidor; una sola página.
   @override
-  Future<List<Report>> fetchAll() async =>
-      items.where((r) => r.isActive).toList();
+  Future<List<Report>> fetchCatalog(
+    ReportFilter filter, {
+    Report? after,
+    int limit = FoundItemsRepository.pageSize,
+  }) async {
+    if (after != null) return [];
+    return items.where((r) {
+      final text = ReportFilter.normalize(
+        '${r.title} ${r.description} ${r.location} ${r.category.label}',
+      );
+      return r.isActive &&
+          (filter.category == null || r.category == filter.category) &&
+          (filter.location == null || r.location == filter.location) &&
+          filter.words.every(text.contains);
+    }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
   @override
   Future<List<Report>> fetchMine() async =>
       items.where((r) => r.userId == _user.id).toList();
@@ -453,7 +471,7 @@ void main() {
       expect(repository.items.last.title, 'Termo azul');
       expect(repository.items.last.type, ReportType.found);
       expect(repository.items.last.custody, ItemCustody.student);
-      expect(reports.communityFound.single.title, 'Termo azul');
+      expect(reports.recentFound.single.title, 'Termo azul');
       await tab(tester, 'Inicio');
       expect(find.byType(ReportCard), findsOneWidget);
       await tab(tester, 'Perfil');
@@ -508,7 +526,7 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.byType(ReportCard), findsNothing);
-      expect(reports.communityFound, isEmpty);
+      expect(reports.recentFound, isEmpty);
       expect(reports.mine(_user.id).single.status, ReportStatus.withdrawn);
       expect(tester.takeException(), isNull);
     },

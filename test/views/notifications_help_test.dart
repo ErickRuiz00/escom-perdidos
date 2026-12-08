@@ -3,6 +3,7 @@ import 'package:escom_perdidos/core/constants/escom.dart';
 import 'package:escom_perdidos/data/models/app_notification.dart';
 import 'package:escom_perdidos/data/models/recovery.dart';
 import 'package:escom_perdidos/data/models/report.dart';
+import 'package:escom_perdidos/data/models/report_filter.dart';
 import 'package:escom_perdidos/data/models/user.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/repositories/found_items_repository.dart';
@@ -60,7 +61,11 @@ class _Alerts extends NotificationService {
 class _Reports implements FoundItemsRepository {
   Report? item;
   @override
-  Future<List<Report>> fetchAll() async => item == null ? [] : [item!];
+  Future<List<Report>> fetchCatalog(
+    ReportFilter filter, {
+    Report? after,
+    int limit = FoundItemsRepository.pageSize,
+  }) async => item == null || after != null ? [] : [item!];
   @override
   Future<List<Report>> fetchMine() async => [];
   @override
