@@ -83,9 +83,11 @@ class EscomPerdidosApp extends StatelessWidget {
         ChangeNotifierProxyProvider<AuthViewModel, NotificationsViewModel>(
           create: (_) => NotificationsViewModel(
             repository: NotificationsRepository(supabase),
+            alerts: notifications,
           ),
-          update: (_, auth, notifications) =>
-              notifications!..bindUser(auth.user?.id),
+          update: (_, auth, inbox) => inbox!
+            ..bindUser(auth.user?.id)
+            ..systemAlerts = auth.user?.notificationsEnabled ?? false,
         ),
         ChangeNotifierProxyProvider<AuthViewModel, TutorialViewModel>(
           create: (_) => TutorialViewModel(),

@@ -85,10 +85,23 @@ de 50 eventos nuevos. Se vuelven a consultar lecturas de otros dispositivos.
 Al cerrar sesión se eliminan datos, contadores, preferencias y suscripciones;
 se descartan respuestas y callbacks de sesiones anteriores.
 
-Solo son avisos **dentro de la aplicación**. No se añaden Firebase, FCM,
-proveedores push, email, tareas en segundo plano ni permisos del sistema.
-El servicio local heredado de fases anteriores no recibe eventos Supabase
-ni se usa para simular recepción con la aplicación cerrada.
+### Notificaciones en el celular
+
+Cuando el centro recibe un aviso nuevo, sin leer y con alerta activa, también
+se muestra como notificación local del sistema (`flutter_local_notifications`).
+Funciona con la app abierta o en segundo plano; **no hay push**: no se añaden
+Firebase, FCM ni tareas en segundo plano, así que con la app cerrada los avisos
+se ven al volver a abrirla.
+
+- Lo que ya existía al abrir la app no se repite en el celular.
+- Los mensajes del chat que está abierto en pantalla no se notifican.
+- Más de tres avisos nuevos a la vez se agrupan en un resumen.
+- Tocar la notificación abre el centro de avisos.
+- El interruptor general «Notificaciones en el celular» está en Preferencias
+  de avisos (`profiles.notifications_enabled`). Al activarlo, o al entrar con él
+  activo, se pide el permiso de Android 13+ una vez por sesión.
+- La preferencia `matches` sigue en la base de datos, pero ya no se muestra:
+  no existen coincidencias que avisar.
 
 ## Tutorial y ayuda
 

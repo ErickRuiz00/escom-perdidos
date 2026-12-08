@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../features/splash/presentation/animated_circuit_logo.dart';
+import '../../data/services/notification_service.dart';
 import '../../viewmodels/reports_viewmodel.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/notifications_viewmodel.dart';
 import '../../viewmodels/tutorial_viewmodel.dart';
 import '../../core/errors/app_exception.dart';
 import '../help/section_tutorial_overlay.dart';
+import '../notifications/notifications_view.dart';
 import '../profile/profile_view.dart';
 import '../reports/report_form_view.dart';
 import '../reports/report_detail_view.dart';
@@ -31,6 +35,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _railLabels = List.generate(5, (_) => GlobalKey());
   Rect? _tutorialTarget;
   bool _targetScheduled = false;
+  StreamSubscription<void>? _notificationTaps;
 
   @override
   void initState() {
@@ -41,12 +46,25 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         context.read<ReportsViewModel>().bindUser(
           context.read<AuthViewModel>().user?.id,
         );
+        final alerts = context.read<NotificationService?>();
+        if (alerts == null) return;
+        _notificationTaps = alerts.taps.listen((_) => _openNotifications());
+        if (alerts.takeLaunchTap()) _openNotifications();
       }
     });
   }
 
+  /// Tocar una notificación del celular abre el centro de avisos.
+  void _openNotifications() {
+    if (!mounted) return;
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const NotificationsView()));
+  }
+
   @override
   void dispose() {
+    unawaited(_notificationTaps?.cancel());
     WidgetsBinding.instance.removeObserver(this);
     _exploreSearch.dispose();
     super.dispose();

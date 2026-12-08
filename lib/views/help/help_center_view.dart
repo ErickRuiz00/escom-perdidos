@@ -42,7 +42,7 @@ const _faqs = [
   (
     'Notificaciones',
     '¿Recibo avisos con la app cerrada?',
-    'Estos avisos funcionan dentro de la aplicación. Mientras estás conectado se actualizan en tiempo real y al volver se recupera el historial. Desde Configuración puedes silenciar categorías para eventos futuros. Los eventos permanecen consultables, aunque no cuenten como avisos sin leer.',
+    'Con la app abierta o en segundo plano, los avisos nuevos también aparecen como notificaciones del celular. Con la app cerrada no llegan: al volver a abrirla se recupera el historial. En Preferencias de avisos puedes apagar las notificaciones del celular o silenciar categorías para eventos futuros. Los eventos permanecen consultables, aunque no cuenten como avisos sin leer.',
   ),
   (
     'Coincidencias',
