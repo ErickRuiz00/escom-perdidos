@@ -184,7 +184,7 @@ class _ReportDetailViewState extends State<ReportDetailView> {
                                     borderRadius: BorderRadius.circular(16),
                                   ),
                                   child: Text(
-                                    'Reportado como entregado a Prefectura.\n\n${owner ? 'Tu responsabilidad de coordinar la devolución termina aquí. ' : ''}Acude personalmente a Prefectura de ESCOM para consultar el objeto. Esta información es una declaración del alumno; Prefectura no ha confirmado su recepción.',
+                                    'Reportado como entregado a Prefectura.\n\n${owner ? 'Tu responsabilidad de coordinar la devolución termina aquí. ' : ''}Acude personalmente a Prefectura de ESCOM para consultar el objeto. Esta información es una declaración del alumno; Prefectura no ha confirmado su recepción.${report.isActive && report.visibleUntil != null ? '\n\nVisible en Explorar hasta el ${Formatters.date(report.visibleUntil!.toLocal())}${owner ? '; después solo tú la verás en Mis hallazgos' : ''}.' : ''}',
                                     style: TextStyle(
                                       color: theme
                                           .colorScheme

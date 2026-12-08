@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
 import '../../core/constants/escom.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/formatters.dart';
@@ -152,76 +151,27 @@ class _RecoveryRequestViewState extends State<RecoveryRequestView> {
     }
   }
 
-  Future<void> _safety(RecoveryRequest r, bool block) async {
+  Future<void> _block(RecoveryRequest r) async {
     final vm = context.read<RecoveryViewModel>();
-    if (block) {
-      final blocked = vm.blocked.contains(r.peer(vm.userId!));
-      if (!await confirmAction(
-            context,
-            title: blocked
-                ? '¿Desbloquear participante?'
-                : '¿Bloquear participante?',
-            message: blocked
-                ? 'Las conversaciones cerradas no se reabren. Podrán volver a contactar cuando las reglas de solicitudes lo permitan.'
-                : 'Se cerrarán sus solicitudes y conversaciones activas contigo. No podrá enviarte nuevas solicitudes ni mensajes.',
-            confirmLabel: blocked ? 'Desbloquear' : 'Bloquear',
-          ) ||
-          !mounted) {
-        return;
-      }
-      try {
-        vm.assertSession(_session);
-        await vm.block(r, !blocked);
-      } catch (e) {
-        if (mounted) showSnack(context, userMessageFor(e), error: true);
-      }
-    } else {
-      final controller = TextEditingController();
-      final id = const Uuid().v4();
-      try {
-        final reason = await showDialog<String>(
-          context: context,
-          builder: (dialog) => AlertDialog(
-            scrollable: true,
-            title: const Text('Reportar abuso'),
-            content: TextField(
-              controller: controller,
-              maxLength: 1000,
-              minLines: 3,
-              maxLines: 6,
-              decoration: const InputDecoration(
-                labelText: 'Motivo privado (10 a 1000 caracteres)',
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialog),
-                child: const Text('Cancelar'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialog, controller.text),
-                child: const Text('Enviar reporte'),
-              ),
-            ],
-          ),
-        );
-        if (reason == null || !mounted) return;
-        if (reason.trim().length < 10) {
-          showSnack(
-            context,
-            'Describe el motivo con al menos 10 caracteres.',
-            error: true,
-          );
-          return;
-        }
-        vm.assertSession(_session);
-        await vm.report(r, id: id, reason: reason);
-        if (mounted) showSnack(context, 'Reporte registrado');
-      } catch (e) {
-        if (mounted) showSnack(context, userMessageFor(e), error: true);
-      } finally {
-        controller.dispose();
-      }
+    final blocked = vm.blocked.contains(r.peer(vm.userId!));
+    if (!await confirmAction(
+          context,
+          title: blocked
+              ? '¿Desbloquear participante?'
+              : '¿Bloquear participante?',
+          message: blocked
+              ? 'Las conversaciones cerradas no se reabren. Podrán volver a contactar cuando las reglas de solicitudes lo permitan.'
+              : 'Se cerrarán sus solicitudes y conversaciones activas contigo y dejarán de verse los mensajes. No podrá enviarte nuevas solicitudes ni mensajes.',
+          confirmLabel: blocked ? 'Desbloquear' : 'Bloquear',
+        ) ||
+        !mounted) {
+      return;
+    }
+    try {
+      vm.assertSession(_session);
+      await vm.block(r, !blocked);
+    } catch (e) {
+      if (mounted) showSnack(context, userMessageFor(e), error: true);
     }
   }
 
@@ -335,6 +285,17 @@ class _RecoveryRequestViewState extends State<RecoveryRequestView> {
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           child: Text(r.closureLabel!),
+                        ),
+                      if (vm.chatReadOnly(r.id))
+                        OutlinedButton.icon(
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  RecoveryChatView(conversation: c!),
+                            ),
+                          ),
+                          icon: const Icon(Icons.forum_outlined),
+                          label: const Text('Ver conversación'),
                         ),
                       if (r.status == RecoveryStatus.pending && finder) ...[
                         const SizedBox(height: 16),
@@ -453,25 +414,17 @@ class _RecoveryRequestViewState extends State<RecoveryRequestView> {
                           child: const Text('Cancelar solicitud'),
                         ),
                       const SizedBox(height: 20),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          TextButton.icon(
-                            onPressed: busy ? null : () => _safety(r, true),
-                            icon: const Icon(Icons.block_outlined),
-                            label: Text(
-                              vm.blocked.contains(r.peer(vm.userId!))
-                                  ? 'Desbloquear participante'
-                                  : 'Bloquear participante',
-                            ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          onPressed: busy ? null : () => _block(r),
+                          icon: const Icon(Icons.block_outlined),
+                          label: Text(
+                            vm.blocked.contains(r.peer(vm.userId!))
+                                ? 'Desbloquear participante'
+                                : 'Bloquear participante',
                           ),
-                          TextButton.icon(
-                            onPressed: busy ? null : () => _safety(r, false),
-                            icon: const Icon(Icons.flag_outlined),
-                            label: const Text('Reportar abuso'),
-                          ),
-                        ],
+                        ),
                       ),
                       const Divider(height: 32),
                       Text(

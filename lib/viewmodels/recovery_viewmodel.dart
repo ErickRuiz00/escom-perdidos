@@ -43,6 +43,28 @@ class RecoveryViewModel extends ChangeNotifier {
     return null;
   }
 
+  /// Chat de una solicitud aceptada con la conversación abierta.
+  bool chatActive(String requestId) {
+    final c = conversation(requestId);
+    return c != null &&
+        c.closedAt == null &&
+        byId(requestId)?.status == RecoveryStatus.accepted;
+  }
+
+  /// Tras una devolución confirmada el chat se conserva en solo lectura,
+  /// salvo que haya un bloqueo (el servidor también lo oculta).
+  bool chatReadOnly(String requestId) {
+    final r = byId(requestId);
+    return conversation(requestId) != null &&
+        !chatActive(requestId) &&
+        r?.closeReason == 'returned' &&
+        _uid != null &&
+        !_blocked.contains(r!.peer(_uid!));
+  }
+
+  bool chatAvailable(String requestId) =>
+      chatActive(requestId) || chatReadOnly(requestId);
+
   void bindUser(String? uid) {
     if (_uid == uid) return;
     _uid = uid;
@@ -186,14 +208,6 @@ class RecoveryViewModel extends ChangeNotifier {
 
   Future<void> block(RecoveryRequest request, bool blocked) =>
       _write(request.id, () => repository.block(request.peer(_uid!), blocked));
-  Future<void> report(
-    RecoveryRequest request, {
-    required String id,
-    required String reason,
-  }) => _write(
-    request.id,
-    () => repository.report(id: id, requestId: request.id, reason: reason),
-  );
   void _notify() {
     if (!_disposed) notifyListeners();
   }

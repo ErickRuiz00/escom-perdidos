@@ -286,7 +286,7 @@ class _NotificationDestinationViewState
           for (final c in conversations) {
             if (c.id == item.conversationId &&
                 c.requestId == item.requestId &&
-                c.closedAt == null) {
+                (c.closedAt == null || recovery.chatReadOnly(c.requestId))) {
               page = RecoveryChatView(conversation: c);
               break;
             }

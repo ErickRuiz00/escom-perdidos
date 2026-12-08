@@ -17,7 +17,7 @@ class FoundItemsRepository {
   final SupabaseService _supabase;
   static const bucket = 'found-item-photos';
   static const columns =
-      'id,finder_id,title,category,description,found_on,zone,custody,status,photo_path,created_at,updated_at';
+      'id,finder_id,title,category,description,found_on,zone,custody,status,photo_path,prefecture_at,created_at,updated_at';
   sb.SupabaseClient get _client => _supabase.client;
   String get _userId =>
       _client.auth.currentUser?.id ??
@@ -208,6 +208,34 @@ class FoundItemsRepository {
     }
   }
 
+  final _purged = <String>{};
+
+  /// Borra las fotos de publicaciones propias retiradas o devueltas en los
+  /// últimos 30 días. La BD desvincula `photo_path` al cambiar el estado (una
+  /// devolución la confirma el servidor), pero Storage no se borra desde SQL.
+  Future<void> purgeInactivePhotos(Iterable<Report> mine) async {
+    final uid = _client.auth.currentUser?.id;
+    if (uid == null) return;
+    final since = DateTime.now().subtract(const Duration(days: 30));
+    for (final r in mine) {
+      if (r.isActive || r.userId != uid || r.updatedAt.isBefore(since)) {
+        continue;
+      }
+      if (!_purged.add(r.id)) continue;
+      final folder = '$uid/${r.id}';
+      try {
+        final files = await _client.storage.from(bucket).list(path: folder);
+        if (files.isNotEmpty) {
+          await _client.storage.from(bucket).remove([
+            for (final f in files) '$folder/${f.name}',
+          ]);
+        }
+      } catch (_) {
+        _purged.remove(r.id); // Se reintenta en la siguiente carga.
+      }
+    }
+  }
+
   Future<Report> create(Report report) => _guard(() async {
     _assertOwner(report);
     final photo = report.photoPath == null
@@ -354,6 +382,8 @@ class FoundItemsRepository {
           'La publicación cambió. Actualiza el detalle antes de retirarla.',
         );
       }
+      // La BD ya desvinculó la foto: el archivo se puede borrar.
+      await _cleanup(report.photoObjectPath);
       return Report.fromRemote(row);
     } catch (_) {
       // Un retiro confirmado también es seguro de reintentar si se perdió su
@@ -363,6 +393,7 @@ class FoundItemsRepository {
         _assertSessionUser(report.userId);
         if (confirmed?.userId == report.userId &&
             confirmed?.status == ReportStatus.withdrawn) {
+          await _cleanup(report.photoObjectPath);
           return confirmed!;
         }
       } catch (_) {}

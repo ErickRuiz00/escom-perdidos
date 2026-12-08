@@ -12,7 +12,7 @@ const _faqs = [
   (
     'Mis hallazgos',
     '¿Puedo corregir o retirar un hallazgo?',
-    'En Perfil → Mis hallazgos encontrarás tus publicaciones. Puedes corregir datos mientras estén activas o retirarlas. Retirar cierra las solicitudes y conversaciones de esa publicación; el historial de solicitudes se conserva.',
+    'En Perfil → Mis hallazgos encontrarás tus publicaciones. Puedes corregir datos mientras estén activas o retirarlas. Retirar cierra las solicitudes y conversaciones de esa publicación y elimina su foto; el historial de solicitudes se conserva.',
   ),
   (
     'Recuperación',
@@ -27,7 +27,7 @@ const _faqs = [
   (
     'Chats',
     '¿Quién puede leer el chat y por qué se cerró?',
-    'El chat es privado para los dos participantes de una solicitud aceptada. Se cierra al resolver la devolución, retirar el hallazgo, declarar Prefectura o cerrar la comunicación. Consulta el motivo en la solicitud. Coordina una entrega en un lugar público y evita lugares aislados.',
+    'El chat es privado para los dos participantes de una solicitud aceptada. Tras una devolución confirmada, ambos conservan la conversación en solo lectura. Si la solicitud se cancela, se rechaza, se retira el hallazgo, se declara Prefectura o alguien bloquea al otro, la conversación deja de mostrarse. Coordina una entrega en un lugar público y evita lugares aislados.',
   ),
   (
     'Devoluciones',
@@ -37,7 +37,7 @@ const _faqs = [
   (
     'Prefectura',
     '¿Qué significa «Entrega declarada a Prefectura»?',
-    'Es una declaración de quien publica, no una verificación digital de Prefectura. Consulta presencialmente al personal y aporta información que ayude a identificar el objeto. Verifica allí los horarios, ubicación de atención y requisitos vigentes. La app no ofrece chat ni confirma recepciones en nombre de Prefectura.',
+    'Es una declaración de quien publica, no una verificación digital de Prefectura. Consulta presencialmente al personal y aporta información que ayude a identificar el objeto. Verifica allí los horarios, ubicación de atención y requisitos vigentes. La app no ofrece chat ni confirma recepciones en nombre de Prefectura. La publicación sigue en Explorar durante 60 días desde la entrega; después solo la ve quien la publicó.',
   ),
   (
     'Notificaciones',
@@ -45,14 +45,9 @@ const _faqs = [
     'Con la app abierta o en segundo plano, los avisos nuevos también aparecen como notificaciones del celular. Con la app cerrada no llegan: al volver a abrirla se recupera el historial. En Preferencias de avisos puedes apagar las notificaciones del celular o silenciar categorías para eventos futuros. Los eventos permanecen consultables, aunque no cuenten como avisos sin leer.',
   ),
   (
-    'Coincidencias',
-    '¿Ya hay coincidencias automáticas?',
-    'Todavía no. Puedes guardar tu preferencia para cuando exista esa función. Mientras tanto, utiliza los filtros de Explorar y verifica las características del objeto.',
-  ),
-  (
-    'Seguridad y abuso',
-    '¿Cómo reporto una conducta inapropiada?',
-    'Abre la solicitud correspondiente y toca Reportar abuso. Ese es el mismo reporte disponible desde el chat a través de su solicitud. Describe lo ocurrido sin incluir contraseñas ni datos innecesarios. El reporte es privado para quien lo envía; el proyecto aún no ofrece atención automática ni un plazo garantizado de respuesta.',
+    'Seguridad',
+    '¿Qué hago ante una conducta inapropiada?',
+    'Abre la solicitud correspondiente y toca Bloquear participante. Se cierran sus solicitudes y conversaciones contigo, dejan de verse los mensajes y no podrá volver a contactarte. Si te sientes en riesgo, acude con el personal de ESCOM.',
   ),
 ];
 
@@ -101,7 +96,7 @@ class HelpCenterView extends StatelessWidget {
                   ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Para reportar abuso, abre la solicitud y toca Reportar abuso.',
+                  'Para bloquear a alguien, abre la solicitud y toca Bloquear participante.',
                 ),
                 OutlinedButton.icon(
                   onPressed: () => Navigator.of(context).push(
@@ -109,8 +104,8 @@ class HelpCenterView extends StatelessWidget {
                       builder: (_) => const RecoveryHubView(),
                     ),
                   ),
-                  icon: const Icon(Icons.flag_outlined),
-                  label: const Text('Ir a mis solicitudes para reportar abuso'),
+                  icon: const Icon(Icons.block_outlined),
+                  label: const Text('Ir a mis solicitudes'),
                 ),
               ],
             ),

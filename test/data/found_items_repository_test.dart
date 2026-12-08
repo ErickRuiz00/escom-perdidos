@@ -195,6 +195,14 @@ class Backend {
         'signedURL': '/object/sign/found-item-photos/test.png?token=test',
       });
     }
+    if (path == '/storage/v1/object/list/found-item-photos') {
+      final prefix = (jsonDecode(request.body) as Map)['prefix'] as String;
+      return json([
+        for (final p in photos)
+          if (p.startsWith('$prefix/'))
+            {'id': p, 'name': p.substring(prefix.length + 1)},
+      ]);
+    }
     if (path.startsWith('/storage/v1/object/') && request.method == 'POST') {
       if (failUpload) {
         return json({
@@ -272,6 +280,8 @@ class Backend {
             .toList();
         for (final row in found) {
           row.addAll(data);
+          // Igual que el trigger: una publicación inactiva no enlaza su foto.
+          if (row['status'] != 'active') row['photo_path'] = null;
           row['updated_at'] = '2026-01-02T00:00:00Z';
         }
         final action = onNextUpdate;
@@ -809,6 +819,60 @@ void main() {
     },
   );
 
+  test(
+    'retirar borra la foto y el barrido limpia devoluciones recientes',
+    () async {
+      const photo = '$uid/$id/55555555-5555-4555-8555-555555555555.jpg';
+      const returnedId = '22222222-2222-4222-8222-222222222222';
+      const returnedPhoto =
+          '$uid/$returnedId/66666666-6666-4666-8666-666666666666.png';
+      const activeId = '33333333-3333-4333-8333-333333333333';
+      const activePhoto =
+          '$uid/$activeId/77777777-7777-4777-8777-777777777777.png';
+      backend.photos.addAll([photo, returnedPhoto, activePhoto]);
+      backend.rows[id] = {...backend.remote(fixture()), 'photo_path': photo};
+      final current = await repository.findById(id);
+      final withdrawn = await repository.withdraw(current!);
+      expect(withdrawn.photoObjectPath, isNull);
+      expect(backend.photos, isNot(contains(photo)));
+
+      final now = DateTime.now().toUtc();
+      final returned = Report.fromRemote({
+        ...backend.remote(fixture(identifier: returnedId)),
+        'status': 'returned',
+        'updated_at': now.toIso8601String(),
+      });
+      final active = Report.fromRemote({
+        ...backend.remote(fixture(identifier: activeId)),
+        'photo_path': activePhoto,
+        'updated_at': now.toIso8601String(),
+      });
+      await repository.purgeInactivePhotos([returned, active]);
+      expect(backend.photos, {activePhoto});
+      final lists = backend.requests.where(
+        (r) => r.url.path.contains('/list/'),
+      );
+      expect(lists, hasLength(1));
+      await repository.purgeInactivePhotos([returned, active]);
+      expect(
+        backend.requests.where((r) => r.url.path.contains('/list/')),
+        hasLength(1),
+        reason: 'Cada publicación se barre una sola vez por sesión',
+      );
+    },
+  );
+
+  test('prefecture_at se lee y calcula el fin de la visibilidad', () {
+    final report = Report.fromRemote({
+      ...backend.remote(fixture()),
+      'custody': 'prefecture',
+      'prefecture_at': '2026-12-01T10:00:00Z',
+    });
+    expect(report.inPrefecture, isTrue);
+    expect(report.visibleUntil, DateTime.utc(2027, 1, 30, 10));
+    expect(Report.fromRemote(backend.remote(fixture())).visibleUntil, isNull);
+  });
+
   test('validación rechaza SVG, GIF, archivos vacíos y exceso de tamaño', () {
     for (final bytes in [
       Uint8List(0),
@@ -945,6 +1009,8 @@ class SlowRepository implements FoundItemsRepository {
     Report? after,
     int limit = FoundItemsRepository.pageSize,
   }) => reads++ == 0 ? pendingLoad.future : Future.value([]);
+  @override
+  Future<void> purgeInactivePhotos(Iterable<Report> mine) async {}
   @override
   Future<List<Report>> fetchMine() async => [];
   @override

@@ -31,20 +31,22 @@ class RecoveryChatViewModel extends ChangeNotifier {
   List<PendingRecoveryMessage> get pending =>
       List.unmodifiable(_pending.values);
   bool _disposed = false, _ended = false, _fetching = false, _started = false;
+  bool _loaded = false;
   bool loading = false, connected = false, hasOlder = true;
   String? error;
   Timer? _poll;
   RecoverySubscription? _subscription;
-  bool get active {
-    final current = recovery.conversation(conversation.requestId);
-    return !_ended &&
-        recovery.sessionRevision == _session &&
-        current != null &&
-        current.id == conversation.id &&
-        current.closedAt == null &&
-        recovery.byId(conversation.requestId)?.status ==
-            RecoveryStatus.accepted;
-  }
+  bool get _same =>
+      !_ended &&
+      recovery.sessionRevision == _session &&
+      recovery.conversation(conversation.requestId)?.id == conversation.id;
+
+  /// Se puede escribir: solicitud aceptada y conversación abierta.
+  bool get active => _same && recovery.chatActive(conversation.requestId);
+
+  /// Devolución confirmada: el historial se consulta sin poder escribir.
+  bool get readOnly => _same && recovery.chatReadOnly(conversation.requestId);
+  bool get _readable => active || readOnly;
 
   bool get sending => _pending.values.any((m) => m.sending);
   bool get sessionEnded => _ended;
@@ -55,19 +57,29 @@ class RecoveryChatViewModel extends ChangeNotifier {
     if (recovery.sessionRevision != _session) {
       _ended = true;
       _clear();
-    } else if (!active) {
+    } else if (active) {
+      if (!_started) unawaited(start());
+    } else if (readOnly) {
+      // Pasa a solo lectura: deja de escuchar y trae los últimos mensajes.
+      _pending.clear();
+      if (_started || !_loaded) {
+        _stop();
+        unawaited(load());
+      }
+    } else {
       _messages = [];
       _latestFetched = null;
+      _loaded = false;
       _pending.clear();
       _stop();
-    } else if (!_started) {
-      unawaited(start());
     }
     _notify();
   }
 
   Future<void> start() async {
-    if (!_valid || !active || _started) return;
+    if (!_valid || _started) return;
+    if (readOnly) return load();
+    if (!active) return;
     _started = true;
     try {
       _subscription = _repository.watch(
@@ -95,7 +107,7 @@ class RecoveryChatViewModel extends ChangeNotifier {
   }
 
   Future<void> load({bool older = false}) async {
-    if (!_valid || !active || _fetching) return;
+    if (!_valid || !_readable || _fetching) return;
     _fetching = true;
     loading = true;
     _notify();
@@ -106,7 +118,7 @@ class RecoveryChatViewModel extends ChangeNotifier {
         before: older && _messages.isNotEmpty ? _messages.first : null,
         after: after,
       );
-      if (!_valid || !active) return;
+      if (!_valid || !_readable) return;
       final all = {
         for (final m in _messages) m.id: m,
         for (final m in page) m.id: m,
@@ -120,7 +132,7 @@ class RecoveryChatViewModel extends ChangeNotifier {
             conversation.id,
             after: batch.last,
           );
-          if (!_valid || !active) return;
+          if (!_valid || !_readable) return;
           for (final message in batch) {
             all[message.id] = message;
           }
@@ -137,6 +149,7 @@ class RecoveryChatViewModel extends ChangeNotifier {
         _pending.remove(m.id);
       }
       if (older || after == null) hasOlder = page.length == 50;
+      _loaded = true;
       error = null;
     } catch (e) {
       if (_valid) error = userMessageFor(e);
@@ -205,6 +218,7 @@ class RecoveryChatViewModel extends ChangeNotifier {
     _stop();
     _messages = [];
     _latestFetched = null;
+    _loaded = false;
     _pending.clear();
     error = null;
     connected = false;

@@ -6,7 +6,7 @@ where schemaname='public' and tablename like 'recovery_%' order by tablename,pol
 select grantee,table_name,privilege_type from information_schema.role_table_grants
 where table_schema='public' and table_name like 'recovery_%' and grantee in ('anon','authenticated');
 select p.proname,p.prosecdef,p.proconfig,p.proacl from pg_proc p join pg_namespace n on n.oid=p.pronamespace
-where n.nspname in ('public','encuentralo_private') and (p.proname like 'encuentralo_%recovery' or p.proname in ('encuentralo_send_message','encuentralo_block_user','encuentralo_report_abuse','participant','can_chat','close_unavailable'));
+where n.nspname in ('public','encuentralo_private') and (p.proname like 'encuentralo_%recovery' or p.proname in ('encuentralo_send_message','encuentralo_block_user','participant','can_chat','can_read_returned_chat','close_unavailable'));
 select pubname,schemaname,tablename from pg_publication_tables
 where pubname='supabase_realtime' and tablename like 'recovery_%';
 
@@ -93,6 +93,15 @@ do $$ begin
   if (select status from public.found_items where id=current_setting('recovery.item')::uuid)<>'returned' then
     raise exception 'FALLO: ambas confirmaciones no resolvieron el hallazgo.';
   end if;
+  if (select count(*) from public.recovery_messages where conversation_id=current_setting('recovery.conversation')::uuid)<>2 then
+    raise exception 'FALLO: A perdió el historial de solo lectura tras la devolución.';
+  end if;
+  begin
+    perform public.encuentralo_send_message(auth.uid(),gen_random_uuid(),current_setting('recovery.conversation')::uuid,'Mensaje tras devolver');
+    raise exception 'FALLO: el chat admitió mensajes tras la devolución.';
+  exception when insufficient_privilege or raise_exception then
+    if sqlerrm like 'FALLO:%' then raise; end if;
+  end;
 end $$;
 select set_config('request.jwt.claim.sub',current_setting('recovery.test_c'),true);
 do $$ begin
@@ -105,6 +114,6 @@ do $$ begin
   exception when raise_exception then
     if sqlerrm<>'El hallazgo ya no admite solicitudes.' then raise; end if;
   end;
-  raise notice 'OK: flujo SQL A/B/C, privacidad, Prefectura y doble confirmación.';
+  raise notice 'OK: flujo SQL A/B/C, privacidad, Prefectura, doble confirmación y chat de solo lectura.';
 end $$;
 rollback;

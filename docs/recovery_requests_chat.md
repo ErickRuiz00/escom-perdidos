@@ -23,10 +23,9 @@ Tablas nuevas:
 | --- | --- |
 | `recovery_requests` | Solicitante, encontrador, hallazgo, título público al solicitar, características privadas, estado, versión, acuerdo y confirmaciones. Solo participantes. |
 | `recovery_conversations` | Una por solicitud aceptada. Sus participantes pueden consultar su apertura/cierre. |
-| `recovery_messages` | UUID, conversación, remitente derivado de Auth, texto y fecha del servidor. Lectura/envío solo mientras la solicitud esté aceptada y el hallazgo activo con custodia estudiante, sin bloqueo. |
+| `recovery_messages` | UUID, conversación, remitente derivado de Auth, texto y fecha del servidor. Envío solo mientras la solicitud esté aceptada y el hallazgo activo con custodia estudiante, sin bloqueo. Lectura en ese mismo caso y, en solo lectura, tras una devolución confirmada sin bloqueo entre ambos. |
 | `recovery_events` | Historial de acciones; solo los participantes de su solicitud. |
 | `recovery_blocks` | Relación de bloqueo; solo quien bloqueó puede consultarla/deshacerla. |
-| `recovery_abuse_reports` | Motivo privado; solo quien reportó puede consultar su registro desde el cliente. La revisión administrativa queda pendiente de un proceso de moderación del proyecto. |
 
 `pending` → `accepted` / `rejected` (solo encontrador); `pending` o `accepted`
 → `cancelled` (solo solicitante, antes de cualquier confirmación).
@@ -62,10 +61,32 @@ conversaciones mediante un trigger. Prefectura nunca admite solicitudes nuevas,
 chats ni confirmaciones digitales de recepción. Se conservan las indicaciones
 presenciales y la advertencia de entrega declarada de Fase 3.
 
+### Ciclo de vida (migración `202612070002_recovery_lifecycle.sql`)
+
+- **Chat tras la entrega:** con una devolución confirmada (`closed/returned`)
+  ambos participantes conservan los mensajes en **solo lectura**
+  (`encuentralo_private.can_read_returned_chat`). La app deja de escuchar en
+  tiempo real, oculta el campo de texto y muestra un aviso; se abre desde Chats,
+  desde la solicitud («Ver conversación») o desde el aviso del mensaje. Si la
+  solicitud se rechazó, se canceló, se cerró sin devolución, se retiró el
+  hallazgo, se declaró Prefectura o hay un bloqueo en cualquier sentido, los
+  mensajes dejan de ser visibles.
+- **Reportes de abuso eliminados:** nadie los revisaba. Se borran la tabla
+  `recovery_abuse_reports` y la RPC `encuentralo_report_abuse`. Ante una
+  conducta inapropiada se usa «Bloquear participante».
+- **Prefectura como estado final:** `found_items.prefecture_at` guarda cuándo
+  se declaró la entrega (lo fija la BD, una sola vez; el cliente no puede
+  escribirlo). El catálogo la muestra **60 días** desde esa fecha; quien la
+  publicó la sigue viendo en Mis hallazgos → En Prefectura.
+- **Fotos:** al retirar o devolver, el trigger desvincula `photo_path`. La app
+  borra el archivo al retirar y, al cargar Mis hallazgos, barre una vez por
+  sesión las carpetas de sus publicaciones retiradas o devueltas en los últimos
+  30 días (las devoluciones las confirma el servidor, que no borra Storage).
+
 ## Seguridad y aislamiento
 
 Todas las tablas privadas tienen RLS. Se revocan INSERT/UPDATE/DELETE directos
-del cliente: las cinco RPC públicas realizan las escrituras, validan actor,
+del cliente: las cuatro RPC públicas realizan las escrituras, validan actor,
 participación, disponibilidad y transiciones. Usan `SECURITY DEFINER` con
 `search_path=''` y nombres de tabla cualificados. No se exponen funciones
 genéricas de administración ni claves privilegiadas al cliente.
@@ -90,9 +111,8 @@ Los participantes se muestran por su papel («Encontrador», «Solicitante», «
 sin divulgar automáticamente nombre, boleta, correo, teléfono o avatar.
 
 Bloquear cierra solicitudes/conversaciones entre ambos usuarios e impide nuevas
-solicitudes y mensajes en ambos sentidos. Desbloquear no reabre el historial.
-Reportar registra el motivo para seguimiento administrativo; **no existe aún
-una consola de moderación, atención automática ni garantía de respuesta**.
+solicitudes y mensajes en ambos sentidos; también oculta los mensajes de una
+devolución confirmada. Desbloquear no reabre el historial.
 
 ## Realtime, avisos y reconexión
 

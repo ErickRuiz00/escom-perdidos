@@ -152,12 +152,6 @@ class FakeRecoveryRepository implements RecoveryRepository {
   }
 
   @override
-  Future<void> report({
-    required String id,
-    required String requestId,
-    required String reason,
-  }) async {}
-  @override
   RecoverySubscription watch({
     required void Function() changed,
     required void Function(bool) connection,
