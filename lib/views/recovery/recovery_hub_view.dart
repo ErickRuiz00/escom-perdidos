@@ -155,8 +155,7 @@ class _RecoveryHubViewState extends State<RecoveryHubView> {
                               conversation: true,
                               onTap: () => _open(
                                 context,
-                                c.closedAt == null &&
-                                        r.status == RecoveryStatus.accepted
+                                vm.chatAvailable(r.id)
                                     ? RecoveryChatView(conversation: c)
                                     : RecoveryRequestView(requestId: r.id),
                               ),

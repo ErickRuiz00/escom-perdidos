@@ -94,8 +94,7 @@ class _Api {
           'created_at': '2026-11-21T12:00:00Z',
         });
       }
-      if (path.endsWith('encuentralo_block_user') ||
-          path.endsWith('encuentralo_report_abuse')) {
+      if (path.endsWith('encuentralo_block_user')) {
         return json(null);
       }
       return json({

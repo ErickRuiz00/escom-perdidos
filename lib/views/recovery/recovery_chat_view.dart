@@ -112,14 +112,16 @@ class _ChatState extends State<_Chat> with WidgetsBindingObserver {
           ),
           IconButton(
             tooltip: 'Actualizar mensajes',
-            onPressed: vm.loading || !vm.active ? null : () => vm.load(),
+            onPressed: vm.loading || !(vm.active || vm.readOnly)
+                ? null
+                : () => vm.load(),
             icon: const Icon(Icons.refresh_rounded),
           ),
         ],
       ),
       body: SafeArea(
         top: false,
-        child: !vm.active
+        child: !vm.active && !vm.readOnly
             ? const SingleChildScrollView(
                 child: EmptyState(
                   icon: Icons.lock_outline,
@@ -143,12 +145,14 @@ class _ChatState extends State<_Chat> with WidgetsBindingObserver {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           Text(
-                            vm.connected
+                            vm.readOnly
+                                ? 'Devolución confirmada · Solo lectura'
+                                : vm.connected
                                 ? 'Conectado · Solo participantes'
                                 : 'Actualización periódica activa · Reconectando al tiempo real',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
-                          if (r?.meetingPoint != null)
+                          if (r?.meetingPoint != null && !vm.readOnly)
                             Text(
                               'Encuentro: ${r!.meetingPoint} · ${Formatters.dateTime(r.meetingAt!.toLocal())}',
                             ),
@@ -162,13 +166,20 @@ class _ChatState extends State<_Chat> with WidgetsBindingObserver {
                             vm.pending.isEmpty &&
                             !vm.loading &&
                             vm.error == null
-                        ? const SingleChildScrollView(
-                            child: EmptyState(
-                              icon: Icons.forum_outlined,
-                              title: 'Empieza la conversación',
-                              message:
-                                  'Aclaren las características del objeto y acuerden un encuentro seguro dentro de ESCOM.',
-                            ),
+                        ? SingleChildScrollView(
+                            child: vm.readOnly
+                                ? const EmptyState(
+                                    icon: Icons.forum_outlined,
+                                    title: 'Sin mensajes',
+                                    message:
+                                        'La devolución se confirmó sin mensajes en este chat.',
+                                  )
+                                : const EmptyState(
+                                    icon: Icons.forum_outlined,
+                                    title: 'Empieza la conversación',
+                                    message:
+                                        'Aclaren las características del objeto y acuerden un encuentro seguro dentro de ESCOM.',
+                                  ),
                           )
                         : ListView(
                             reverse: true,
@@ -231,37 +242,54 @@ class _ChatState extends State<_Chat> with WidgetsBindingObserver {
                             ],
                           ),
                   ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        Expanded(
-                          child: TextField(
-                            key: const Key('recovery-message'),
-                            controller: _text,
-                            minLines: 1,
-                            maxLines: 3,
-                            maxLength: 2000,
-                            decoration: const InputDecoration(
-                              hintText: 'Mensaje privado',
-                              counterText: '',
+                  if (vm.readOnly)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.lock_outline, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'La devolución se confirmó. La conversación se conserva en solo lectura.',
+                              style: Theme.of(context).textTheme.bodySmall,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        IconButton.filled(
-                          tooltip: 'Enviar mensaje',
-                          onPressed: vm.sending ? null : _send,
-                          icon: Icon(
-                            vm.sending
-                                ? Icons.hourglass_top_rounded
-                                : Icons.send_rounded,
+                        ],
+                      ),
+                    )
+                  else
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const Key('recovery-message'),
+                              controller: _text,
+                              minLines: 1,
+                              maxLines: 3,
+                              maxLength: 2000,
+                              decoration: const InputDecoration(
+                                hintText: 'Mensaje privado',
+                                counterText: '',
+                              ),
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          IconButton.filled(
+                            tooltip: 'Enviar mensaje',
+                            onPressed: vm.sending ? null : _send,
+                            icon: Icon(
+                              vm.sending
+                                  ? Icons.hourglass_top_rounded
+                                  : Icons.send_rounded,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
                 ],
               ),
       ),
