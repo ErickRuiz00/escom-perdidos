@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../viewmodels/reports_viewmodel.dart';
 
 import '../../core/constants/escom.dart';
 import '../../data/models/report.dart';
@@ -11,44 +9,52 @@ import '../widgets/report_card.dart';
 import '../recovery/recovery_hub_view.dart';
 
 /// Solo recibe publicaciones públicas; nunca consulta el almacenamiento local.
-class CommunityResults extends StatefulWidget {
+/// Lista de hallazgos con su estado de carga. [onLoadMore] pide la siguiente
+/// página al servidor cuando [hasMore] es verdadero.
+class CommunityResults extends StatelessWidget {
   const CommunityResults({
     super.key,
     required this.reports,
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+    required this.onRefresh,
     this.searching = false,
     this.onClear,
+    this.hasMore = false,
+    this.loadingMore = false,
+    this.onLoadMore,
   });
   final List<Report> reports;
+  final bool loading;
+  final String? error;
+  final VoidCallback onRetry;
+  final VoidCallback onRefresh;
   final bool searching;
   final VoidCallback? onClear;
-
-  @override
-  State<CommunityResults> createState() => _CommunityResultsState();
-}
-
-class _CommunityResultsState extends State<CommunityResults> {
-  int _limit = 30;
+  final bool hasMore;
+  final bool loadingMore;
+  final VoidCallback? onLoadMore;
 
   @override
   Widget build(BuildContext context) {
-    final vm = context.watch<ReportsViewModel>();
-    final found = widget.reports
+    final found = reports
         .where((r) => r.type == ReportType.found && r.isActive)
         .toList();
-    if (vm.loading && found.isEmpty) {
+    if (loading && found.isEmpty) {
       return const Padding(
         padding: EdgeInsets.all(40),
         child: Center(child: CircularProgressIndicator()),
       );
     }
-    if (vm.error != null) {
+    if (error != null && found.isEmpty) {
       return Card(
         child: EmptyState(
           icon: Icons.cloud_off_outlined,
           title: 'No pudimos consultar los hallazgos',
-          message: vm.error!,
+          message: error!,
           action: TextButton(
-            onPressed: vm.load,
+            onPressed: onRetry,
             child: const Text('Reintentar'),
           ),
         ),
@@ -57,22 +63,22 @@ class _CommunityResultsState extends State<CommunityResults> {
     if (found.isEmpty) {
       return Card(
         child: EmptyState(
-          icon: widget.searching
+          icon: searching
               ? Icons.search_off_rounded
               : Icons.inventory_2_outlined,
-          title: widget.searching
+          title: searching
               ? 'Sin hallazgos para esta búsqueda'
               : 'El próximo reencuentro empieza aquí',
-          message: widget.searching
+          message: searching
               ? 'Prueba otra categoría, zona o nombre. Aún no hay publicaciones disponibles para mostrar.'
               : 'Aún no hay publicaciones de hallazgos disponibles. Cuando las haya, podrás consultarlas aquí.',
-          action: widget.searching && widget.onClear != null
+          action: searching && onClear != null
               ? TextButton(
-                  onPressed: widget.onClear,
+                  onPressed: onClear,
                   child: const Text('Limpiar búsqueda'),
                 )
               : TextButton(
-                  onPressed: vm.load,
+                  onPressed: onRefresh,
                   child: const Text('Actualizar hallazgos'),
                 ),
         ),
@@ -83,12 +89,12 @@ class _CommunityResultsState extends State<CommunityResults> {
         Align(
           alignment: Alignment.centerRight,
           child: TextButton.icon(
-            onPressed: vm.load,
+            onPressed: onRefresh,
             icon: const Icon(Icons.refresh_rounded),
             label: const Text('Actualizar hallazgos'),
           ),
         ),
-        for (final report in found.take(_limit))
+        for (final report in found)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: ReportCard(
@@ -100,9 +106,23 @@ class _CommunityResultsState extends State<CommunityResults> {
               ),
             ),
           ),
-        if (found.length > _limit)
+        if (error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+        if (loadingMore)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: CircularProgressIndicator(),
+          )
+        else if (hasMore && onLoadMore != null)
           TextButton(
-            onPressed: () => setState(() => _limit += 30),
+            onPressed: onLoadMore,
             child: const Text('Mostrar más hallazgos'),
           ),
       ],

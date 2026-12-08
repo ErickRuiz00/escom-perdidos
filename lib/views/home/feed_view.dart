@@ -258,12 +258,17 @@ class _FeedViewState extends State<FeedView> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  CommunityResults(
-                    reports: context
-                        .watch<ReportsViewModel>()
-                        .communityFound
-                        .take(6)
-                        .toList(),
+                  Builder(
+                    builder: (context) {
+                      final vm = context.watch<ReportsViewModel>();
+                      return CommunityResults(
+                        reports: vm.recentFound.take(6).toList(),
+                        loading: vm.loading,
+                        error: vm.error,
+                        onRetry: vm.load,
+                        onRefresh: vm.load,
+                      );
+                    },
                   ),
                 ],
               ),

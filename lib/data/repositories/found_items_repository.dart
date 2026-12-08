@@ -7,6 +7,7 @@ import '../../core/constants/escom.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/validators.dart';
 import '../models/publication_photo.dart';
+import '../models/report_filter.dart';
 import '../models/report.dart';
 import '../services/supabase_service.dart';
 
@@ -24,34 +25,94 @@ class FoundItemsRepository {
         'Inicia sesión para consultar los hallazgos.',
       ));
 
-  Future<List<Report>> fetchAll() => _fetch(mine: false);
-  Future<List<Report>> fetchMine() => _fetch(mine: true);
-  Future<List<Report>> _fetch({required bool mine}) => _guard(() async {
+  static const pageSize = 20;
+
+  /// Una página del catálogo activo con la búsqueda y filtros en el servidor.
+  /// [after] es la última publicación de la página anterior (cursor): las
+  /// publicaciones nuevas no desplazan ni duplican las páginas siguientes.
+  Future<List<Report>> fetchCatalog(
+    ReportFilter filter, {
+    Report? after,
+    int limit = pageSize,
+  }) => _guard(() async {
+    final uid = _userId;
+    var query = _client
+        .from('found_items')
+        .select(columns)
+        .eq('status', 'active');
+    for (final word in filter.words) {
+      query = query.ilike('search_text', '%${_escapeLike(word)}%');
+    }
+    if (filter.category != null) {
+      query = query.eq('category', filter.category!.name);
+    }
+    if (filter.location != null) query = query.eq('zone', filter.location!);
+    if (filter.foundFrom != null) {
+      query = query.gte('found_on', _day(filter.foundFrom!));
+    }
+    if (filter.foundTo != null) {
+      query = query.lte('found_on', _day(filter.foundTo!));
+    }
+    final (column, ascending) = switch (filter.sort) {
+      ReportSort.newest => ('created_at', false),
+      ReportSort.oldest => ('created_at', true),
+      ReportSort.eventDate => ('found_on', false),
+      ReportSort.title => ('title', true),
+    };
+    if (after != null) {
+      final value = _quote(switch (filter.sort) {
+        ReportSort.newest ||
+        ReportSort.oldest => after.createdAt.toUtc().toIso8601String(),
+        ReportSort.eventDate => _day(after.eventDate),
+        ReportSort.title => after.title,
+      });
+      final op = ascending ? 'gt' : 'lt';
+      query = query.or(
+        '$column.$op.$value,and($column.eq.$value,id.gt.${after.id})',
+      );
+    }
+    final rows = await query
+        .order(column, ascending: ascending)
+        .order('id', ascending: true) // Desempate del cursor: id.gt.
+        .limit(limit);
+    _assertSessionUser(uid);
+    return rows.map(Report.fromRemote).toList();
+  });
+
+  /// Publicaciones propias (activas, retiradas y devueltas).
+  Future<List<Report>> fetchMine() => _guard(() async {
     final uid = _userId;
     final result = <String, Report>{};
     const pageSize = 200;
     for (var offset = 0; ; offset += pageSize) {
-      final query = _client.from('found_items').select(columns);
-      final rows =
-          await (mine
-                  ? query.eq('finder_id', uid)
-                  : query.eq('status', 'active'))
-              .order('created_at', ascending: false)
-              .order('id')
-              .range(offset, offset + pageSize - 1);
+      final rows = await _client
+          .from('found_items')
+          .select(columns)
+          .eq('finder_id', uid)
+          .order('created_at', ascending: false)
+          .order('id')
+          .range(offset, offset + pageSize - 1);
       for (final row in rows) {
         final report = Report.fromRemote(row);
         result[report.id] = report;
       }
       if (rows.length < pageSize) break;
     }
-    if (_userId != uid) {
-      throw const AuthException(
-        'La sesión cambió. Vuelve a consultar los hallazgos.',
-      );
-    }
+    _assertSessionUser(uid);
     return result.values.toList();
   });
+
+  static String _day(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
+  /// `%`, `_` y la barra invertida son comodines de ilike: se buscan literalmente.
+  static String _escapeLike(String word) =>
+      word.replaceAllMapped(RegExp(r'[%_\\]'), (m) => '\\${m[0]}');
+
+  /// Valor entre comillas para un filtro `or` de PostgREST (comas, puntos,
+  /// dos puntos y paréntesis son reservados).
+  static String _quote(String value) =>
+      '"${value.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
 
   Future<Report?> findById(String id) => _guard(() async {
     final uid = _userId;

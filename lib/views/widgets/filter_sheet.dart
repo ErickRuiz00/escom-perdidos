@@ -95,14 +95,6 @@ class _FilterSheetState extends State<_FilterSheet> {
                   allowNone: false,
                   onSelected: (s) => _filter = _filter.copyWith(sort: s),
                 ),
-                _section('Estado'),
-                _chips<ReportStatus>(
-                  values: ReportStatus.values,
-                  label: (s) => s.label,
-                  selected: _filter.status,
-                  onSelected: (s) =>
-                      _filter = _filter.copyWith(status: () => s),
-                ),
                 _section('Categoría'),
                 _chips<ItemCategory>(
                   values: ItemCategory.values,
