@@ -174,7 +174,7 @@ Debe fallar con `permission denied`; si la ejecución se interrumpe antes del
 o UPDATE de `id`/`created_at` también debe ser rechazado por permisos.
 Referencia: [RLS de Supabase](https://supabase.com/docs/guides/database/postgres/row-level-security).
 
-## Sesiones y compatibilidad con SQLite
+## Sesiones, avatar y caché local
 
 - Supabase administra las contraseñas, tokens, renovación y cierre de la sesión
   de este dispositivo. La sesión del SDK se persiste con
@@ -184,21 +184,21 @@ Referencia: [RLS de Supabase](https://supabase.com/docs/guides/database/postgres
   inventa una sesión offline. Un perfil ausente o sin permisos tampoco abre Home.
 - La pila de pantallas privadas pertenece a la sesión y desaparece al cerrarla.
   La splash animada no se modifica ni se vuelve a reproducir al cerrar sesión.
-- SQLite sigue almacenando `reports`, `weather_cache`, datos de ejemplo y `users`
-  para sus claves foráneas y nombres de autor. Al autenticar se guarda una copia
-  mínima del perfil bajo el UUID remoto, sin contraseña, hash, sal ni token.
-- La columna `email` del registro de compatibilidad usa una dirección interna
-  `UUID@supabase.local.invalid`, necesaria por la unicidad del esquema local.
-  El correo mostrado en la app siempre procede de Supabase Auth. Así una cuenta
-  local con el mismo correo conserva su UUID y sus publicaciones; no se asume que
-  pertenece a la nueva cuenta remota ni se reasignan publicaciones.
-- Los hashes y cuentas locales anteriores permanecen intactos. Ya no sirven para
-  entrar; esas personas deben registrarse en Supabase o recuperar su cuenta si
-  ya existía allí. Los tokens locales anteriores se descartan al restaurar.
+- SQLite solo guarda `weather_cache`. La versión 4 del esquema elimina las tablas
+  heredadas `users` (cuentas locales con hash y sal) y `reports`.
 - Editar nombre, boleta, teléfono y preferencias actualiza el perfil privado en
-  Supabase. Las rutas de avatares siguen siendo locales al dispositivo; no se
-  suben como URLs. No se migra almacenamiento de imágenes en esta fase.
-- Publicaciones, chats, mascotas y recompensas no se convierten a Supabase.
+  Supabase.
+- El avatar se sube al bucket privado `profile-avatars` y su ruta se guarda en
+  `profiles.avatar_path`. Solo su dueño puede leerlo; la app lo muestra con una
+  URL firmada de 24 horas que se renueva al cargar el perfil. Requiere aplicar
+  [`202611300001_profile_avatars.sql`](../supabase/migrations/202611300001_profile_avatars.sql)
+  después de las migraciones anteriores. Los avatares que antes vivían solo en
+  el teléfono no se migran: hay que elegir la foto de nuevo.
+- Cambiar la contraseña verifica la actual con un cliente temporal, sin
+  almacenamiento persistente, para no reemplazar la sesión de la app.
+- Android no respalda ni transfiere los datos de la app (`allowBackup="false"` y
+  `data_extraction_rules.xml`): una sesión del Keystore no puede restaurarse en
+  otro equipo.
 
 ## Ejecutar en un celular
 

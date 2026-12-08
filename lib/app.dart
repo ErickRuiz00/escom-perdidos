@@ -48,9 +48,7 @@ class EscomPerdidosApp extends StatelessWidget {
         // Servicios y repositorios (se crean una sola vez).
         Provider.value(value: notifications),
         Provider(create: (_) => MediaService()),
-        Provider(
-          create: (_) => AuthRepository(database: database, supabase: supabase),
-        ),
+        Provider(create: (_) => AuthRepository(supabase: supabase)),
         // ViewModels.
         ChangeNotifierProvider(
           create: (context) =>
