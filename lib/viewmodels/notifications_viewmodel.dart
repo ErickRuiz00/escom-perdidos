@@ -4,10 +4,24 @@ import '../core/errors/app_exception.dart';
 import '../data/models/app_notification.dart';
 import '../data/repositories/notifications_repository.dart';
 import '../data/repositories/recovery_repository.dart';
+import '../data/services/notification_service.dart';
 
 class NotificationsViewModel extends ChangeNotifier {
-  NotificationsViewModel({required this.repository});
+  NotificationsViewModel({
+    required this.repository,
+    NotificationService? alerts,
+  }) : _alerts = alerts;
   final NotificationsRepository repository;
+  final NotificationService? _alerts;
+
+  /// Avisos ya vistos en esta sesión; null hasta la primera carga, para no
+  /// repetir en el celular los avisos que existían antes de abrir la app.
+  Set<String>? _known;
+  bool _systemAlerts = false;
+  String? _permissionAskedFor;
+
+  /// Chat abierto en pantalla: sus mensajes no se repiten como notificación.
+  String? activeConversationId;
   String? _uid;
   int _session = 0, _revision = 0;
   bool _disposed = false, _refreshAgain = false;
@@ -29,9 +43,21 @@ class NotificationsViewModel extends ChangeNotifier {
   String? get userId => _uid;
   bool _valid(int session) => !_disposed && _uid != null && session == _session;
 
+  /// Interruptor general del perfil para mostrar avisos en el celular.
+  set systemAlerts(bool enabled) {
+    _systemAlerts = enabled;
+    final uid = _uid;
+    if (!enabled || uid == null || _permissionAskedFor == uid) return;
+    _permissionAskedFor = uid;
+    final alerts = _alerts;
+    if (alerts != null) unawaited(alerts.requestPermission());
+  }
+
   void bindUser(String? uid) {
     if (_uid == uid) return;
     _uid = uid;
+    _known = null;
+    activeConversationId = null;
     final session = ++_session;
     _revision++;
     _loading = null;
@@ -124,6 +150,7 @@ class NotificationsViewModel extends ChangeNotifier {
       unreadCount = count;
       preferences = prefs;
       ready = true;
+      _alertNew(refreshed);
       error = null;
     } catch (e) {
       if (_valid(session)) error = userMessageFor(e);
@@ -132,6 +159,37 @@ class NotificationsViewModel extends ChangeNotifier {
         loading = false;
         _notify();
       }
+    }
+  }
+
+  void _alertNew(List<AppNotification> items) {
+    final known = _known;
+    _known = {...?known, for (final n in items) n.id};
+    final alerts = _alerts;
+    if (known == null || !_systemAlerts || alerts == null) return;
+    final fresh = items
+        .where(
+          (n) =>
+              n.unread &&
+              n.alertEnabled &&
+              !known.contains(n.id) &&
+              !(n.kind == NotificationKind.privateMessage &&
+                  n.conversationId != null &&
+                  n.conversationId == activeConversationId),
+        )
+        .toList();
+    if (fresh.length > 3) {
+      unawaited(
+        alerts.show(
+          key: 'resumen',
+          title: 'Tienes ${fresh.length} avisos nuevos',
+          body: 'Abre el centro de avisos para revisarlos.',
+        ),
+      );
+      return;
+    }
+    for (final n in fresh) {
+      unawaited(alerts.show(key: n.id, title: n.title, body: n.body));
     }
   }
 
@@ -155,6 +213,8 @@ class NotificationsViewModel extends ChangeNotifier {
       final page = await repository.page(before: _items.last);
       if (!_valid(session) || revision != _revision) return;
       _checkRecipients(page);
+      // Los avisos antiguos de otras páginas nunca son nuevos.
+      _known = {...?_known, for (final n in page) n.id};
       _items = {
         for (final n in _items) n.id: n,
         for (final n in page) n.id: n,

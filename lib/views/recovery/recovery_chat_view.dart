@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/utils/formatters.dart';
 import '../../data/models/recovery.dart';
+import '../../viewmodels/notifications_viewmodel.dart';
 import '../../viewmodels/recovery_viewmodel.dart';
 import '../../viewmodels/recovery_chat_viewmodel.dart';
 import '../widgets/common.dart';
@@ -29,14 +30,24 @@ class _Chat extends StatefulWidget {
 
 class _ChatState extends State<_Chat> with WidgetsBindingObserver {
   final _text = TextEditingController();
+  NotificationsViewModel? _inbox;
+  String? _conversationId;
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Los mensajes de este chat ya se ven en pantalla: no se notifican.
+    _inbox = context.read<NotificationsViewModel?>();
+    _conversationId = context.read<RecoveryChatViewModel>().conversation.id;
+    _inbox?.activeConversationId = _conversationId;
   }
 
   @override
   void dispose() {
+    final inbox = _inbox;
+    if (inbox != null && inbox.activeConversationId == _conversationId) {
+      inbox.activeConversationId = null;
+    }
     WidgetsBinding.instance.removeObserver(this);
     _text.dispose();
     super.dispose();
