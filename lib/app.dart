@@ -6,14 +6,12 @@ import 'package:provider/provider.dart';
 import 'core/errors/error_handler.dart';
 import 'core/theme/app_theme.dart';
 import 'data/local/app_database.dart';
-import 'data/local/secure_store.dart';
 import 'data/repositories/auth_repository.dart';
 import 'data/repositories/found_items_repository.dart';
 import 'data/repositories/recovery_repository.dart';
 import 'data/repositories/notifications_repository.dart';
 import 'data/repositories/weather_repository.dart';
 import 'data/services/api_client.dart';
-import 'data/services/location_service.dart';
 import 'data/services/media_service.dart';
 import 'data/services/notification_service.dart';
 import 'data/services/supabase_service.dart';
@@ -33,14 +31,12 @@ class EscomPerdidosApp extends StatelessWidget {
   const EscomPerdidosApp({
     super.key,
     required this.database,
-    required this.secureStore,
     required this.notifications,
     required this.supabase,
     required this.authLinks,
   });
 
   final AppDatabase database;
-  final SecureStore secureStore;
   final NotificationService notifications;
   final SupabaseService supabase;
   final AuthLinkService authLinks;
@@ -52,14 +48,7 @@ class EscomPerdidosApp extends StatelessWidget {
         // Servicios y repositorios (se crean una sola vez).
         Provider.value(value: notifications),
         Provider(create: (_) => MediaService()),
-        Provider(create: (_) => LocationService()),
-        Provider(
-          create: (_) => AuthRepository(
-            database: database,
-            secureStore: secureStore,
-            supabase: supabase,
-          ),
-        ),
+        Provider(create: (_) => AuthRepository(supabase: supabase)),
         // ViewModels.
         ChangeNotifierProvider(
           create: (context) =>
@@ -94,9 +83,11 @@ class EscomPerdidosApp extends StatelessWidget {
         ChangeNotifierProxyProvider<AuthViewModel, NotificationsViewModel>(
           create: (_) => NotificationsViewModel(
             repository: NotificationsRepository(supabase),
+            alerts: notifications,
           ),
-          update: (_, auth, notifications) =>
-              notifications!..bindUser(auth.user?.id),
+          update: (_, auth, inbox) => inbox!
+            ..bindUser(auth.user?.id)
+            ..systemAlerts = auth.user?.notificationsEnabled ?? false,
         ),
         ChangeNotifierProxyProvider<AuthViewModel, TutorialViewModel>(
           create: (_) => TutorialViewModel(),

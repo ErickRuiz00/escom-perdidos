@@ -53,3 +53,23 @@ class SupabasePkceStorage extends GotrueAsyncStorage {
   Future<void> removeItem({required String key}) =>
       _storage.delete(key: '${_prefix}_$key');
 }
+
+/// Lets a temporary link client read the verifier without deleting it.
+///
+/// The SDK deletes the verifier whenever any client signs out. If a failed or
+/// outdated email link removed it, even the newest link on the same phone
+/// would stop working. The main client removes it after a successful exchange.
+class LinkPkceStorage extends GotrueAsyncStorage {
+  LinkPkceStorage(this._shared);
+
+  final GotrueAsyncStorage _shared;
+
+  @override
+  Future<String?> getItem({required String key}) => _shared.getItem(key: key);
+
+  @override
+  Future<void> setItem({required String key, required String value}) async {}
+
+  @override
+  Future<void> removeItem({required String key}) async {}
+}

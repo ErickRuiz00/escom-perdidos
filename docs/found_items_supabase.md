@@ -144,7 +144,9 @@ La custodia es independiente del estado. Alumno → Prefectura registra una
 declaración y termina la coordinación por parte del alumno; la publicación
 permanece activa. No equivale a recepción verificada ni devolución confirmada.
 El cliente no puede revertir esa declaración a Alumno. No se implementan códigos
-ni un endpoint para confirmar devoluciones.
+ni un endpoint para confirmar devoluciones. Desde
+`202612070002_recovery_lifecycle.sql`, `prefecture_at` registra la fecha de la
+declaración y el catálogo la muestra solo 60 días; el autor la sigue viendo.
 
 El catálogo no consulta ni combina `profiles`: no expone boletas, correos,
 teléfonos, nombres privados o avatares de autores. Conserva el saludo y Perfil
@@ -169,6 +171,9 @@ tampoco debe incluir información personal.
 - No se permite UPDATE de objetos. Un reemplazo usa otra ruta; después de
   confirmar el cambio en la fila se intenta borrar el objeto anterior. La
   política impide borrar una foto que siga vinculada a una publicación.
+- Al retirar o devolver, el trigger deja `photo_path` en `null` y la app borra
+  el archivo (al retirar, y con un barrido de las devoluciones recientes al
+  cargar Mis hallazgos).
 - Las restricciones de este bucket también bloquean políticas permisivas
   amplias preexistentes de Storage, sin restringir otros buckets. La suite SQL
   prueba expresamente ese escenario.
@@ -196,9 +201,19 @@ de `storage.objects` mediante SQL.
 
 - Inicio muestra hasta seis hallazgos recientes; Explorar permite nombre,
   términos de descripción/categoría/zona, categoría, zona, fecha inclusiva y orden.
-  El repositorio recorre páginas de 200 filas y deduplica por UUID. Explorar
-  muestra bloques de 30 tarjetas con «Mostrar más hallazgos». Hay actualización
-  explícita; no se implementa Realtime.
+- La búsqueda, los filtros y el orden se resuelven **en el servidor** (requiere
+  [`202612070001_found_items_search.sql`](../supabase/migrations/202612070001_found_items_search.sql)).
+  La columna generada `search_text` guarda título, descripción, zona y la
+  etiqueta en español de la categoría en minúsculas y sin acentos; cada palabra
+  de la búsqueda es un `ilike` sobre ella, con índice de trigramas.
+- El catálogo llega en páginas de 20 con cursor (`created_at`, `found_on` o
+  `title`, desempatado por `id`), no por desplazamiento: una publicación nueva
+  no repite ni salta filas de las páginas siguientes. Explorar pide la siguiente
+  página al acercarse al final o con «Mostrar más hallazgos». Con el filtro por
+  defecto, Inicio reutiliza la primera página de Explorar.
+- La búsqueda escrita se consulta 300 ms después de dejar de escribir. Hay
+  actualización explícita; no se implementa Realtime. «Mis hallazgos» sigue
+  leyendo todas las publicaciones propias, que son pocas por persona.
 - Un servicio no disponible muestra error y reintento, no un falso catálogo
   vacío ni datos de ejemplo. Nunca se usa SQLite como alternativa del catálogo.
 - El formulario valida datos, deshabilita envíos duplicados y conserva un UUID

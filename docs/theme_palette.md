@@ -20,7 +20,7 @@ ni reglas de negocio. No se agregaron dependencias; se retiraron `rive`,
 
 ## Pantallas y componentes
 
-Bienvenida, login, registro, recuperación, splash, feed, mis reportes, detalle,
+Login, registro, recuperación, splash, feed, mis reportes, detalle,
 formulario, filtros y perfil consumen el mismo tema. Se eliminó AuthTheme y la
 paleta fija de acceso. Los campos utilizan Surface Variant, Outline en reposo
 y Primary al enfocar. El botón principal y FAB usan Primary/On Primary; las
@@ -38,7 +38,7 @@ finalización; no se etiqueta falsamente como Entregado. Los estilos y el widget
 para Visto/Entregado quedan disponibles sin inventar nuevos cambios de estado
 ni modificar datos existentes.
 
-## Splash y bienvenida
+## Splash y acceso
 
 La splash conserva duración, circuito y navegación. Su contenedor ocupa todo
 el ancho disponible desde el primer frame, evitando el desplazamiento a la
@@ -47,8 +47,9 @@ Tertiary y el verde semántico de Encontrado. Cambia de paleta con el tema.
 El SVG reutilizable conserva la geometría y adopta los colores claros; el
 painter utiliza los tokens activos para ambos modos.
 
-La bienvenida ya no contiene globo, animación escolar, respaldo estático,
-selectores de objetos ni créditos de Rive. Se eliminaron sus recursos,
+El acceso ya no contiene globo, animación escolar, respaldo estático,
+selectores de objetos ni créditos de Rive (la bienvenida se eliminó: el login
+es la primera pantalla). Se eliminaron sus recursos,
 herramientas y dependencia nativa. No se agregaron ilustraciones sustitutas.
 
 ## Archivos y verificación

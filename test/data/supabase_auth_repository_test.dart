@@ -2,17 +2,18 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:escom_perdidos/core/errors/app_exception.dart';
-import 'package:escom_perdidos/data/local/app_database.dart';
+import 'package:escom_perdidos/data/local/supabase_auth_storage.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/services/supabase_service.dart';
 import 'package:escom_perdidos/data/services/auth_link_service.dart';
 import 'package:escom_perdidos/viewmodels/auth_viewmodel.dart';
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' as sb;
-
-import '../helpers.dart';
 
 const _id = 'd552bd44-18b0-48be-8077-87c2c087455d';
 
@@ -40,6 +41,8 @@ class _Backend {
   bool missingProfile = false;
   bool rejectProfile = false;
   bool rejectLink = false;
+  bool rejectPkce = false;
+  final avatars = <String>{};
   final profile = <String, dynamic>{
     'id': _id,
     'name': 'Ana López',
@@ -98,14 +101,26 @@ class _Backend {
         ),
         httpClient: MockClient((request) async {
           requests.add(request);
-          final body = request.body.isEmpty
+          final path = request.url.path;
+          // Avatar uploads carry raw image bytes, not JSON.
+          final binary =
+              request.method == 'POST' &&
+              path.startsWith('/storage/v1/object/profile-avatars/');
+          final body = binary || request.body.isEmpty
               ? <String, dynamic>{}
               : jsonDecode(request.body) as Map<String, dynamic>;
-          final path = request.url.path;
           Object response;
           var status = 200;
           if (path.endsWith('/signup')) {
             response = {...user, 'email_confirmed_at': null};
+          } else if (path.endsWith('/token') &&
+              rejectPkce &&
+              request.url.queryParameters['grant_type'] == 'pkce') {
+            status = 404;
+            response = {
+              'code': 'flow_state_not_found',
+              'msg': 'invalid flow state, no valid flow state found',
+            };
           } else if (path.endsWith('/token')) {
             status = rejectLogin ? 400 : 200;
             response = rejectLogin
@@ -134,6 +149,21 @@ class _Backend {
             } else {
               response = missingProfile ? [] : [profile];
             }
+          } else if (path.startsWith('/storage/v1/object/sign/')) {
+            response = {
+              'signedURL':
+                  '${path.substring('/storage/v1'.length)}?token=signed',
+            };
+          } else if (path == '/storage/v1/object/profile-avatars' &&
+              request.method == 'DELETE') {
+            avatars.removeAll((body['prefixes'] as List).cast<String>());
+            response = [];
+          } else if (path.startsWith('/storage/v1/object/profile-avatars/') &&
+              request.method == 'POST') {
+            avatars.add(
+              path.substring('/storage/v1/object/profile-avatars/'.length),
+            );
+            response = {'Key': path.substring('/storage/v1/object/'.length)};
           } else if (path.endsWith('/logout')) {
             status = 204;
             response = {};
@@ -164,21 +194,15 @@ class _Backend {
 }
 
 void main() {
-  late AppDatabase database;
-  late FakeSecureStore secure;
   late _Backend backend;
   late sb.SupabaseClient client;
   late AuthRepository repository;
 
   setUp(() {
-    database = memoryDatabase();
-    secure = FakeSecureStore();
     backend = _Backend();
     client = backend.client();
     repository = AuthRepository(
       emailOtpEnabled: true,
-      database: database,
-      secureStore: secure,
       supabase: SupabaseService(
         client: client,
         recoveryClientFactory: backend.client,
@@ -189,41 +213,31 @@ void main() {
   tearDown(() async {
     await repository.cancelPasswordRecovery();
     await client.dispose();
-    await database.close();
   });
 
-  test(
-    'missing config never accepts legacy tokens or local credentials',
-    () async {
-      secure.token = 'old-local-token';
-      final unavailable = AuthRepository(
-        database: database,
-        secureStore: secure,
-        supabase: SupabaseService(),
-      );
-      final vm = AuthViewModel(unavailable);
-      addTearDown(vm.dispose);
-      await vm.restoreSession();
-      expect(vm.status, AuthStatus.unauthenticated);
-      expect(vm.error, contains('--dart-define-from-file'));
-      expect(secure.token, isNull);
-      expect(await vm.login('ana@example.org', 'Password2026'), isFalse);
-      expect(vm.user, isNull);
-      await expectLater(
-        unavailable.register(
-          name: 'Ana',
-          email: 'ana@example.org',
-          password: 'Password2026',
-        ),
-        throwsA(isA<AuthException>()),
-      );
-      await expectLater(
-        unavailable.requestPasswordReset('ana@example.org'),
-        throwsA(isA<AuthException>()),
-      );
-      expect(backend.requests, isEmpty);
-    },
-  );
+  test('missing config never accepts local credentials', () async {
+    final unavailable = AuthRepository(supabase: SupabaseService());
+    final vm = AuthViewModel(unavailable);
+    addTearDown(vm.dispose);
+    await vm.restoreSession();
+    expect(vm.status, AuthStatus.unauthenticated);
+    expect(vm.error, contains('--dart-define-from-file'));
+    expect(await vm.login('ana@example.org', 'Password2026'), isFalse);
+    expect(vm.user, isNull);
+    await expectLater(
+      unavailable.register(
+        name: 'Ana',
+        email: 'ana@example.org',
+        password: 'Password2026',
+      ),
+      throwsA(isA<AuthException>()),
+    );
+    await expectLater(
+      unavailable.requestPasswordReset('ana@example.org'),
+      throwsA(isA<AuthException>()),
+    );
+    expect(backend.requests, isEmpty);
+  });
 
   test('configuration accepts only HTTPS and publishable keys', () {
     expect(
@@ -267,7 +281,6 @@ void main() {
       final body = jsonDecode(backend.requests.single.body);
       expect(body['email'], 'ana@example.org');
       expect(body['password'], 'Password2026');
-      expect(await (await database.database).query('users'), isEmpty);
     },
   );
 
@@ -285,51 +298,48 @@ void main() {
     },
   );
 
+  Future<String> avatarFile(int color) async {
+    final recorder = ui.PictureRecorder();
+    ui.Canvas(recorder).drawColor(ui.Color(color), ui.BlendMode.src);
+    final picture = recorder.endRecording();
+    final image = await picture.toImage(2, 2);
+    final data = await image.toByteData(format: ui.ImageByteFormat.png);
+    image.dispose();
+    picture.dispose();
+    final dir = await Directory.systemTemp.createTemp('avatar-');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}/avatar.png';
+    await File(path).writeAsBytes(data!.buffer.asUint8List());
+    return path;
+  }
+
+  test('profile edits never send the avatar path', () async {
+    final user = await repository.login('ana@example.org', 'Password2026');
+    expect(user.avatarUrl, isNull);
+    await repository.updateProfile(
+      user.copyWith(name: 'Ana nueva', darkMode: true),
+    );
+    expect(backend.profile['dark_mode'], isTrue);
+    expect(backend.profile.containsKey('avatar_path'), isFalse);
+  });
+
   test(
-    'login caches UUID without password and preserves legacy account and reports',
+    'avatar is uploaded to Storage, linked to the profile and replaces the old one',
     () async {
-      final db = await database.database;
-      await db.insert('users', {
-        'id': 'legacy',
-        'name': 'Ana local',
-        'email': 'ana@example.org',
-        'provider': 'local',
-        'created_at': 0,
-        'password_hash': 'legacy-hash',
-        'password_salt': 'legacy-salt',
-      });
-      final user = await repository.login('ana@example.org', 'Password2026');
-      expect(user.email, 'ana@example.org');
-      final rows = await db.query('users', where: 'id = ?', whereArgs: [_id]);
-      expect(rows.single['password_hash'], isNull);
-      expect(rows.single['password_salt'], isNull);
-      expect(
-        (await db.query(
-          'users',
-          where: 'id = ?',
-          whereArgs: ['legacy'],
-        )).single['password_hash'],
-        'legacy-hash',
+      await repository.login('ana@example.org', 'Password2026');
+      final first = await repository.updateAvatar(await avatarFile(0xff0055a5));
+      final firstPath = first.avatarObjectPath!;
+      expect(firstPath, matches(RegExp('^$_id/[0-9a-f-]{36}[.]png\$')));
+      expect(backend.profile['avatar_path'], firstPath);
+      expect(backend.avatars, {firstPath});
+      expect(first.avatarUrl, contains('profile-avatars/$firstPath'));
+
+      final second = await repository.updateAvatar(
+        await avatarFile(0xffaa0033),
       );
-      await db.insert('reports', {
-        'id': 'r1',
-        'user_id': user.id,
-        'type': 'lost',
-        'title': 'Audífonos',
-        'description': 'Audífonos blancos',
-        'category': 'electronics',
-        'location': 'Biblioteca',
-        'event_date': 0,
-        'status': 'active',
-        'created_at': 0,
-        'updated_at': 0,
-      });
-      await repository.updateProfile(
-        user.copyWith(name: 'Ana nueva', darkMode: true),
-      );
-      expect(await db.query('reports'), hasLength(1));
-      expect(backend.profile['dark_mode'], isTrue);
-      expect(backend.profile.containsKey('avatar_path'), isFalse);
+      expect(second.avatarObjectPath, isNot(firstPath));
+      expect(backend.profile['avatar_path'], second.avatarObjectPath);
+      expect(backend.avatars, {second.avatarObjectPath});
     },
   );
 
@@ -365,8 +375,6 @@ void main() {
       addTearDown(restarted.dispose);
       await restarted.auth.recoverSession(storedSession);
       final restored = AuthRepository(
-        database: database,
-        secureStore: secure,
         supabase: SupabaseService(client: restarted),
       );
       expect((await restored.restoreSession())?.id, _id);
@@ -441,6 +449,13 @@ void main() {
       );
       expect(backend.requests.any((r) => r.method == 'PUT'), isFalse);
       backend.rejectLogin = false;
+      final events = <sb.AuthChangeEvent>[];
+      final subscription = client.auth.onAuthStateChange.listen(
+        (state) => events.add(state.event),
+      );
+      addTearDown(subscription.cancel);
+      await Future<void>.delayed(Duration.zero);
+      events.clear();
       await repository.changePassword(
         userId: user.id,
         currentPassword: 'Password2026',
@@ -449,6 +464,11 @@ void main() {
       final update = backend.requests.lastWhere((r) => r.method == 'PUT');
       expect(jsonDecode(update.body)['password'], 'NewPassword2026');
       expect(update.url.path, '/auth/v1/user');
+      // The check runs on a throwaway client: the app session never signs in
+      // again, it only receives the password update.
+      await Future<void>.delayed(Duration.zero);
+      expect(events, isNot(contains(sb.AuthChangeEvent.signedIn)));
+      expect(events, contains(sb.AuthChangeEvent.userUpdated));
     },
   );
 
@@ -456,8 +476,6 @@ void main() {
     'standard signup/resend/recovery use callbacks without editable templates',
     () async {
       final standard = AuthRepository(
-        database: database,
-        secureStore: secure,
         supabase: SupabaseService(client: client),
       );
       expect(standard.emailOtpEnabled, isFalse);
@@ -500,7 +518,6 @@ void main() {
     () async {
       expect(await repository.openAuthLink(backend.link('signup')), isFalse);
       expect(client.auth.currentSession, isNull);
-      expect(await (await database.database).query('users'), isEmpty);
       expect(
         backend.requests.any(
           (r) => r.method == 'GET' && r.url.path.endsWith('/user'),
@@ -531,6 +548,32 @@ void main() {
         'NewPassword2026',
       );
       expect(await vm.finishPasswordRecovery('AnotherPassword2026'), isFalse);
+    },
+  );
+
+  test(
+    'recovery link opened while logged out stays on the new password screen',
+    () async {
+      final links = AuthLinkService();
+      final vm = AuthViewModel(repository, links: links);
+      addTearDown(links.dispose);
+      addTearDown(vm.dispose);
+      await vm.restoreSession();
+      expect(vm.status, AuthStatus.unauthenticated);
+      final completed = Completer<void>();
+      vm.addListener(() {
+        if (vm.status == AuthStatus.passwordRecovery &&
+            !vm.busy &&
+            !completed.isCompleted) {
+          completed.complete();
+        }
+      });
+      links.receive(backend.link('recovery'));
+      await completed.future.timeout(const Duration(seconds: 5));
+      // The SDK announces the sign-out of the old session asynchronously.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(vm.status, AuthStatus.passwordRecovery);
+      expect(await vm.finishPasswordRecovery('NewPassword2026'), isTrue);
     },
   );
 
@@ -598,11 +641,10 @@ void main() {
       final pkceClient = backend.client(pkceStorage: storage);
       addTearDown(pkceClient.dispose);
       final pkceRepository = AuthRepository(
-        database: database,
-        secureStore: secure,
         supabase: SupabaseService(
           client: pkceClient,
-          recoveryClientFactory: () => backend.client(pkceStorage: storage),
+          recoveryClientFactory: () =>
+              backend.client(pkceStorage: LinkPkceStorage(storage)),
         ),
       );
       addTearDown(pkceRepository.cancelPasswordRecovery);
@@ -651,11 +693,10 @@ void main() {
       final pkceClient = backend.client(pkceStorage: storage);
       addTearDown(pkceClient.dispose);
       final pkceRepository = AuthRepository(
-        database: database,
-        secureStore: secure,
         supabase: SupabaseService(
           client: pkceClient,
-          recoveryClientFactory: () => backend.client(pkceStorage: storage),
+          recoveryClientFactory: () =>
+              backend.client(pkceStorage: LinkPkceStorage(storage)),
         ),
       );
       await expectLater(
@@ -671,6 +712,65 @@ void main() {
       );
     },
   );
+
+  test(
+    'an old or used recovery link keeps the verifier for the newest link',
+    () async {
+      final storage = _PkceStorage();
+      final pkceClient = backend.client(pkceStorage: storage);
+      addTearDown(pkceClient.dispose);
+      final pkceRepository = AuthRepository(
+        supabase: SupabaseService(
+          client: pkceClient,
+          recoveryClientFactory: () =>
+              backend.client(pkceStorage: LinkPkceStorage(storage)),
+        ),
+      );
+      addTearDown(pkceRepository.cancelPasswordRecovery);
+      await pkceRepository.requestPasswordReset('ana@example.org');
+      backend.rejectPkce = true;
+      await expectLater(
+        pkceRepository.openAuthLink(
+          Uri.parse('${AuthLinkService.recoveryRedirect}?code=old-code'),
+        ),
+        throwsA(
+          isA<AuthException>().having(
+            (e) => e.message,
+            'message',
+            contains('más reciente'),
+          ),
+        ),
+      );
+      expect(storage.values, isNotEmpty);
+      backend.rejectPkce = false;
+      expect(
+        await pkceRepository.openAuthLink(
+          Uri.parse('${AuthLinkService.recoveryRedirect}?code=new-code'),
+        ),
+        isTrue,
+      );
+      expect(storage.values, isEmpty);
+      await pkceRepository.finishPasswordRecovery('NewPassword2026');
+    },
+  );
+
+  test('expired email links ask for the newest email', () async {
+    await expectLater(
+      repository.openAuthLink(
+        Uri.parse(
+          '${AuthLinkService.recoveryRedirect}?error=access_denied'
+          '&error_code=otp_expired&error_description=Email+link+is+invalid',
+        ),
+      ),
+      throwsA(
+        isA<AuthException>().having(
+          (e) => e.message,
+          'message',
+          contains('venció'),
+        ),
+      ),
+    );
+  });
 
   test('server signout removes authenticated state', () async {
     final vm = AuthViewModel(repository);

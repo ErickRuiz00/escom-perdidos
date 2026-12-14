@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/errors/app_exception.dart';
 import '../../data/models/app_notification.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/notifications_viewmodel.dart';
+import '../../viewmodels/profile_viewmodel.dart';
 import '../widgets/common.dart';
 
 class NotificationPreferencesView extends StatelessWidget {
@@ -19,10 +21,25 @@ class NotificationPreferencesView extends StatelessWidget {
     }
   }
 
+  Future<void> _setSystemAlerts(BuildContext context, bool value) async {
+    final error = await context.read<ProfileViewModel>().setNotifications(
+      value,
+    );
+    if (context.mounted && error != null) {
+      showSnack(context, error, error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<NotificationsViewModel>(), p = vm.preferences;
     final enabled = vm.ready && !vm.saving && !vm.loading;
+    final systemAlerts = context.select<AuthViewModel, bool>(
+      (auth) => auth.user?.notificationsEnabled ?? false,
+    );
+    final profileSaving = context.select<ProfileViewModel, bool>(
+      (profile) => profile.saving,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Preferencias de avisos')),
       body: SafeArea(
@@ -35,8 +52,21 @@ class NotificationPreferencesView extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Card(
+                    child: SwitchListTile(
+                      title: const Text('Notificaciones en el celular'),
+                      subtitle: const Text(
+                        'Avisa con la app abierta o en segundo plano. Con la app cerrada, los verás al volver a abrirla.',
+                      ),
+                      value: systemAlerts,
+                      onChanged: profileSaving
+                          ? null
+                          : (v) => _setSystemAlerts(context, v),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
                   const Text(
-                    'Elige qué eventos aparecen como avisos sin leer. Los eventos siguen disponibles en tu historial aunque los silencies. Los cambios se aplican a eventos futuros.',
+                    'Elige qué eventos aparecen como avisos sin leer y en el celular. Los eventos siguen disponibles en tu historial aunque los silencies. Los cambios se aplican a eventos futuros.',
                   ),
                   const SizedBox(height: 16),
                   if (vm.loading || vm.saving) const LinearProgressIndicator(),
@@ -68,16 +98,6 @@ class NotificationPreferencesView extends StatelessWidget {
                           value: p.status,
                           onChanged: enabled
                               ? (v) => _save(context, p.copyWith(status: v))
-                              : null,
-                        ),
-                        SwitchListTile(
-                          title: const Text('Coincidencias'),
-                          subtitle: const Text(
-                            'Se aplicará cuando las coincidencias estén disponibles.',
-                          ),
-                          value: p.matches,
-                          onChanged: enabled
-                              ? (v) => _save(context, p.copyWith(matches: v))
                               : null,
                         ),
                       ],

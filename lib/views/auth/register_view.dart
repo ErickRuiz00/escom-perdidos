@@ -125,7 +125,9 @@ class _RegisterViewState extends State<RegisterView> {
                     ? null
                     : () {
                         context.read<AuthViewModel>().clearError();
-                        Navigator.of(context).pushReplacementNamed('/login');
+                        Navigator.of(
+                          context,
+                        ).popUntil((route) => route.isFirst);
                       },
               ),
             ],

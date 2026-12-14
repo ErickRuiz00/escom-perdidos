@@ -209,26 +209,67 @@ class _FeedViewState extends State<FeedView> {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  TextField(
-                    key: const Key('home-search'),
-                    controller: _search,
-                    textInputAction: TextInputAction.search,
-                    onSubmitted: widget.onSearch,
-                    decoration: InputDecoration(
-                      hintText: '¿Qué objeto perdiste?',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: IconButton(
-                        tooltip: 'Buscar en Explorar',
-                        icon: const Icon(Icons.arrow_forward_rounded),
-                        onPressed: () => widget.onSearch(_search.text),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  FilledButton.icon(
-                    onPressed: widget.onNewReport,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Publicar hallazgo'),
+                  // Dos caminos distintos: buscar lo que perdiste o publicar
+                  // lo que encontraste. Tarjetas separadas para no confundir
+                  // el botón de publicar con el envío de la búsqueda.
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final lost = _HomeAction(
+                        icon: Icons.search_rounded,
+                        title: '¿Perdiste algo?',
+                        message: 'Busca entre los objetos que ya encontraron.',
+                        background: colors.surfaceContainerHigh,
+                        foreground: colors.onSurface,
+                        child: TextField(
+                          key: const Key('home-search'),
+                          controller: _search,
+                          textInputAction: TextInputAction.search,
+                          onSubmitted: widget.onSearch,
+                          decoration: InputDecoration(
+                            hintText: 'Ej. termo, llaves, credencial',
+                            filled: true,
+                            fillColor: colors.surface,
+                            suffixIcon: IconButton(
+                              tooltip: 'Buscar en Explorar',
+                              icon: const Icon(Icons.arrow_forward_rounded),
+                              onPressed: () => widget.onSearch(_search.text),
+                            ),
+                          ),
+                        ),
+                      );
+                      final found = _HomeAction(
+                        icon: Icons.volunteer_activism_outlined,
+                        title: '¿Encontraste algo?',
+                        message:
+                            'Publícalo para que su dueño pueda reconocerlo.',
+                        background: colors.secondaryContainer,
+                        foreground: colors.onSecondaryContainer,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FilledButton.icon(
+                            onPressed: widget.onNewReport,
+                            icon: const Icon(Icons.add_rounded),
+                            label: const Text('Publicar hallazgo'),
+                          ),
+                        ),
+                      );
+                      if (constraints.maxWidth < 640) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [lost, const SizedBox(height: 12), found],
+                        );
+                      }
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(child: lost),
+                            const SizedBox(width: 12),
+                            Expanded(child: found),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(height: 30),
                   Container(
@@ -258,18 +299,87 @@ class _FeedViewState extends State<FeedView> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  CommunityResults(
-                    reports: context
-                        .watch<ReportsViewModel>()
-                        .communityFound
-                        .take(6)
-                        .toList(),
+                  Builder(
+                    builder: (context) {
+                      final vm = context.watch<ReportsViewModel>();
+                      return CommunityResults(
+                        reports: vm.recentFound.take(6).toList(),
+                        loading: vm.loading,
+                        error: vm.error,
+                        onRetry: vm.load,
+                        onRefresh: vm.load,
+                      );
+                    },
                   ),
                 ],
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Tarjeta de una acción principal de Inicio: pregunta, explicación y control.
+class _HomeAction extends StatelessWidget {
+  const _HomeAction({
+    required this.icon,
+    required this.title,
+    required this.message,
+    required this.background,
+    required this.foreground,
+    required this.child,
+  });
+  final IconData icon;
+  final String title, message;
+  final Color background, foreground;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, color: foreground),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(color: foreground),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
       ),
     );
   }

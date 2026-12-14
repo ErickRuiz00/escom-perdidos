@@ -14,10 +14,10 @@ class ProfileViewModel extends ChangeNotifier {
     required AuthViewModel auth,
     required MediaService media,
     required NotificationService notifications,
-  })  : _repository = repository,
-        _auth = auth,
-        _media = media,
-        _notifications = notifications;
+  }) : _repository = repository,
+       _auth = auth,
+       _media = media,
+       _notifications = notifications;
 
   final AuthRepository _repository;
   final AuthViewModel _auth;
@@ -34,28 +34,39 @@ class ProfileViewModel extends ChangeNotifier {
     required String name,
     String? boleta,
     String? phone,
-  }) =>
-      _save(user.copyWith(name: name, boleta: boleta ?? '', phone: phone ?? ''));
+  }) => _save(
+    user.copyWith(name: name, boleta: boleta ?? '', phone: phone ?? ''),
+  );
 
   Future<String?> changeAvatar({required bool fromCamera}) async {
+    String? path;
     try {
-      final path = await _media.pickImage(fromCamera: fromCamera);
+      path = await _media.pickImage(fromCamera: fromCamera);
       if (path == null) return null;
-      final previous = user.avatarPath;
-      final error = await _save(user.copyWith(avatarPath: path));
-      if (error == null) await _media.deleteImage(previous);
-      return error;
+      _setSaving(true);
+      _auth.updateUser(await _repository.updateAvatar(path));
+      return null;
     } catch (e) {
       return userMessageFor(e);
+    } finally {
+      // The local copy is only needed for the upload.
+      await _media.deleteImage(path);
+      if (path != null) _setSaving(false);
     }
   }
 
+  /// Interruptor general de notificaciones en el celular.
   Future<String?> setNotifications(bool enabled) async {
-    if (enabled) await _notifications.requestPermission();
-    return _save(user.copyWith(notificationsEnabled: enabled));
+    final error = await _save(user.copyWith(notificationsEnabled: enabled));
+    if (error != null || !enabled) return error;
+    if (!await _notifications.requestPermission()) {
+      return 'Permite las notificaciones de la app en los ajustes del teléfono.';
+    }
+    return null;
   }
 
-  Future<String?> setDarkMode(bool enabled) => _save(user.copyWith(darkMode: enabled));
+  Future<String?> setDarkMode(bool enabled) =>
+      _save(user.copyWith(darkMode: enabled));
 
   Future<String?> changePassword(String current, String next) async {
     _setSaving(true);

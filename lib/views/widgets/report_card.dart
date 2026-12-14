@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/theme/app_status_colors.dart';
 import '../../data/models/report.dart';
 import '../../core/constants/escom.dart';
+import '../../core/utils/formatters.dart';
 import 'common.dart';
 
 /// Tarjeta de un reporte en las listas.
@@ -88,6 +89,8 @@ class ReportCard extends StatelessWidget {
                     Text(
                       report.custody == null
                           ? 'Custodia sin especificar'
+                          : report.isActive && report.visibleUntil != null
+                          ? 'En Prefectura · visible hasta ${Formatters.date(report.visibleUntil!.toLocal())}'
                           : 'Custodia: ${report.custody!.label}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,

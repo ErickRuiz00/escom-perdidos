@@ -1,22 +1,24 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:timezone/data/latest_all.dart' as tzdata;
-import 'package:timezone/timezone.dart' as tz;
 
-import '../../core/constants/escom.dart';
-
-/// Notificaciones locales (RF3): avisos por acciones y recordatorios programados.
+/// Notificaciones locales del sistema para los avisos que llegan mientras la
+/// app está abierta o en segundo plano. No hay push: con la app cerrada, los
+/// avisos se ven al volver a abrirla.
 class NotificationService {
   NotificationService([FlutterLocalNotificationsPlugin? plugin])
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+    : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final _taps = StreamController<void>.broadcast();
   bool _ready = false;
+  bool _launchedFromTap = false;
 
   static const _channel = AndroidNotificationDetails(
-    'escom_perdidos_general',
-    'Objetos perdidos',
-    channelDescription: 'Avisos de reportes, coincidencias y recordatorios',
+    'escom_perdidos_avisos',
+    'Avisos de recuperación',
+    channelDescription: 'Solicitudes, mensajes privados y devoluciones',
     importance: Importance.high,
     priority: Priority.high,
   );
@@ -25,10 +27,11 @@ class NotificationService {
     iOS: DarwinNotificationDetails(),
   );
 
+  /// Se emite cuando la persona toca una notificación con la app abierta.
+  Stream<void> get taps => _taps.stream;
+
   Future<void> init() async {
     try {
-      tzdata.initializeTimeZones();
-      tz.setLocalLocation(tz.getLocation(Escom.timezone));
       await _plugin.initialize(
         settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
@@ -38,7 +41,10 @@ class NotificationService {
             requestSoundPermission: false,
           ),
         ),
+        onDidReceiveNotificationResponse: (_) => _taps.add(null),
       );
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      _launchedFromTap = launch?.didNotificationLaunchApp ?? false;
       _ready = true;
     } catch (e) {
       // Si el plugin falla (p. ej. en pruebas) la app sigue funcionando sin avisos.
@@ -46,29 +52,49 @@ class NotificationService {
     }
   }
 
+  /// Verdadero una sola vez si la app se abrió tocando una notificación.
+  bool takeLaunchTap() {
+    final value = _launchedFromTap;
+    _launchedFromTap = false;
+    return value;
+  }
+
   /// Solicita el permiso (Android 13+ / iOS). Devuelve si fue concedido.
   Future<bool> requestPermission() async {
     if (!_ready) return false;
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       if (android != null) {
         return await android.requestNotificationsPermission() ?? false;
       }
-      final ios = _plugin.resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin>();
-      return await ios?.requestPermissions(alert: true, badge: true, sound: true) ??
+      final ios = _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >();
+      return await ios?.requestPermissions(
+            alert: true,
+            badge: true,
+            sound: true,
+          ) ??
           false;
     } catch (_) {
       return false;
     }
   }
 
-  Future<void> show({required String title, required String body}) async {
+  /// [key] identifica el aviso: repetirlo reemplaza la notificación anterior.
+  Future<void> show({
+    required String key,
+    required String title,
+    required String body,
+  }) async {
     if (!_ready) return;
     try {
       await _plugin.show(
-        id: DateTime.now().millisecondsSinceEpoch.remainder(1 << 31),
+        id: key.hashCode & 0x7fffffff,
         title: title,
         body: body,
         notificationDetails: _details,
@@ -77,37 +103,4 @@ class NotificationService {
       debugPrint('No se pudo mostrar la notificación: $e');
     }
   }
-
-  /// Programa un recordatorio. Se usa el modo inexacto para no requerir el
-  /// permiso de alarmas exactas y ahorrar batería (RNF2 - Eficiencia).
-  Future<void> schedule({
-    required int id,
-    required String title,
-    required String body,
-    required DateTime when,
-  }) async {
-    if (!_ready) return;
-    try {
-      await _plugin.zonedSchedule(
-        id: id,
-        title: title,
-        body: body,
-        scheduledDate: tz.TZDateTime.from(when, tz.local),
-        notificationDetails: _details,
-        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
-      );
-    } catch (e) {
-      debugPrint('No se pudo programar el recordatorio: $e');
-    }
-  }
-
-  Future<void> cancel(int id) async {
-    if (!_ready) return;
-    try {
-      await _plugin.cancel(id: id);
-    } catch (_) {}
-  }
-
-  /// Identificador numérico estable a partir del id (UUID) de un reporte.
-  static int idFor(String reportId) => reportId.hashCode & 0x7fffffff;
 }

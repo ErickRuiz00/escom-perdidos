@@ -146,6 +146,7 @@ class _NotificationsViewState extends State<NotificationsView> {
                       ),
                     for (final item in vm.items)
                       Card(
+                        margin: const EdgeInsets.symmetric(vertical: 5),
                         child: ListTile(
                           enabled: !_opening,
                           contentPadding: const EdgeInsets.all(16),
@@ -286,7 +287,7 @@ class _NotificationDestinationViewState
           for (final c in conversations) {
             if (c.id == item.conversationId &&
                 c.requestId == item.requestId &&
-                c.closedAt == null) {
+                (c.closedAt == null || recovery.chatReadOnly(c.requestId))) {
               page = RecoveryChatView(conversation: c);
               break;
             }

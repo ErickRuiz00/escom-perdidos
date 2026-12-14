@@ -111,12 +111,10 @@ class UserAvatar extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final ratio = MediaQuery.devicePixelRatioOf(context);
     final size = (radius * 2 * ratio).round();
-    ImageProvider? image;
-    if (user.avatarPath != null) {
-      image = ResizeImage(FileImage(File(user.avatarPath!)), width: size);
-    } else if (user.avatarUrl != null) {
-      image = ResizeImage(NetworkImage(user.avatarUrl!), width: size);
-    }
+    final url = user.avatarUrl;
+    final ImageProvider? image = url == null
+        ? null
+        : ResizeImage(NetworkImage(url), width: size);
     return CircleAvatar(
       radius: radius,
       backgroundColor: colors.primaryContainer,

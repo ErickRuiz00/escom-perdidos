@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/profile_viewmodel.dart';
-import '../home/community_views.dart';
 import '../home/my_reports_view.dart';
 import '../widgets/common.dart';
 import 'change_password_view.dart';
@@ -141,38 +140,6 @@ class ProfileView extends StatelessWidget {
                             MyReportsView(onNewReport: onNewReport),
                           ),
                         ),
-                        const Divider(height: 1, indent: 56),
-                        _ProfileLink(
-                          icon: Icons.manage_search_rounded,
-                          title: 'Mis búsquedas',
-                          subtitle: 'Tu espacio personal de búsqueda',
-                          onTap: () => _open(
-                            context,
-                            const PendingActivityView(
-                              title: 'Mis búsquedas',
-                              icon: Icons.manage_search_rounded,
-                              heading: 'Lo que buscas tiene su lugar',
-                              message:
-                                  'Más adelante podrás organizar tus búsquedas privadas aquí. Por ahora puedes consultar los hallazgos en Explorar.',
-                            ),
-                          ),
-                        ),
-                        const Divider(height: 1, indent: 56),
-                        _ProfileLink(
-                          icon: Icons.workspace_premium_outlined,
-                          title: 'Mis hazañas',
-                          subtitle: 'Tu contribución a la comunidad',
-                          onTap: () => _open(
-                            context,
-                            const PendingActivityView(
-                              title: 'Mis hazañas',
-                              icon: Icons.workspace_premium_outlined,
-                              heading: 'Cada devolución cuenta',
-                              message:
-                                  'Este espacio reunirá tus aportaciones a la comunidad cuando esté disponible. Aún no hay hazañas registradas.',
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -185,6 +152,7 @@ class ProfileView extends StatelessWidget {
                       onTap: () => _open(context, const SettingsView()),
                     ),
                   ),
+                  const SizedBox(height: 16),
                   Card(
                     child: Column(
                       children: [
@@ -286,22 +254,16 @@ class SettingsView extends StatelessWidget {
                           : (value) => _theme(context, value),
                     ),
                     const Divider(height: 1),
-                    if (!user.isGoogle)
-                      _ProfileLink(
-                        icon: Icons.password_rounded,
-                        title: 'Cambiar contraseña',
-                        subtitle: 'Protege el acceso a tu cuenta',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ChangePasswordView(),
-                          ),
+                    _ProfileLink(
+                      icon: Icons.password_rounded,
+                      title: 'Cambiar contraseña',
+                      subtitle: 'Protege el acceso a tu cuenta',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ChangePasswordView(),
                         ),
-                      )
-                    else
-                      const ListTile(
-                        leading: Icon(Icons.verified_user_outlined),
-                        title: Text('Cuenta vinculada con Google'),
                       ),
+                    ),
                     const Divider(height: 1),
                     _ProfileLink(
                       icon: Icons.notifications_none_rounded,

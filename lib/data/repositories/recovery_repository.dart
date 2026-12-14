@@ -222,21 +222,6 @@ class RecoveryRepository {
       params: {'p_actor': currentUserId, 'p_peer': peer, 'p_block': blocked},
     );
   });
-  Future<void> report({
-    required String id,
-    required String requestId,
-    required String reason,
-  }) => _guard(() async {
-    await _client.rpc(
-      'encuentralo_report_abuse',
-      params: {
-        'p_actor': currentUserId,
-        'p_id': id,
-        'p_request_id': requestId,
-        'p_reason': reason.trim(),
-      },
-    );
-  });
 
   RecoverySubscription watch({
     required void Function() changed,

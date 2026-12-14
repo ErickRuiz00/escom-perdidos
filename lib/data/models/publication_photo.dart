@@ -13,12 +13,14 @@ class PublicationPhoto {
   final String extension;
   final String mimeType;
 
-  String objectPath(String owner, String publication) {
+  /// UUID derivado del contenido: reintentar la misma foto usa la misma ruta.
+  String get assetId {
     final hash = sha256.convert(bytes).toString();
-    final assetId =
-        '${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}';
-    return '$owner/$publication/$assetId.$extension';
+    return '${hash.substring(0, 8)}-${hash.substring(8, 12)}-${hash.substring(12, 16)}-${hash.substring(16, 20)}-${hash.substring(20, 32)}';
   }
+
+  String objectPath(String owner, String publication) =>
+      '$owner/$publication/$assetId.$extension';
 
   static PublicationPhoto inspect(Uint8List bytes) {
     if (bytes.isEmpty || bytes.length > maxBytes) {

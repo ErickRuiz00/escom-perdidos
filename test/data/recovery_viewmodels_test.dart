@@ -220,6 +220,56 @@ void main() {
     },
   );
   test(
+    'devolución confirmada conserva el chat en solo lectura hasta un bloqueo',
+    () async {
+      final source = FakeRecoveryRepository(uid: recoveryB)
+        ..rows[recoveryId] = recoveryRow(status: 'accepted');
+      source.chats.add(
+        const RecoveryConversation(
+          id: recoveryConversation,
+          requestId: recoveryId,
+        ),
+      );
+      final root = RecoveryViewModel(repository: source)..bindUser(recoveryB);
+      await settle();
+      final chat = RecoveryChatViewModel(
+        recovery: root,
+        conversation: source.chats.single,
+      );
+      addTearDown(() {
+        chat.dispose();
+        root.dispose();
+      });
+      await chat.start();
+      await chat.send('Nos vemos en la biblioteca');
+      source.rows[recoveryId]!
+        ..['status'] = 'closed'
+        ..['close_reason'] = 'returned';
+      source.chats[0] = RecoveryConversation(
+        id: recoveryConversation,
+        requestId: recoveryId,
+        closedAt: DateTime.utc(2026, 12, 7),
+      );
+      await root.load();
+      await settle();
+      expect(chat.active, isFalse);
+      expect(chat.readOnly, isTrue);
+      expect(root.chatAvailable(recoveryId), isTrue);
+      expect(chat.messages.single.body, 'Nos vemos en la biblioteca');
+      expect(source.cancellations, 1);
+      await expectLater(
+        chat.send('Gracias'),
+        throwsA(isA<PermissionException>()),
+      );
+
+      source.blocks.add(recoveryA);
+      await root.load();
+      expect(chat.readOnly, isFalse);
+      expect(root.chatAvailable(recoveryId), isFalse);
+      expect(chat.messages, isEmpty);
+    },
+  );
+  test(
     'reconexión recupera más de 50 mensajes sin huecos aunque se envíe uno antes de recargar',
     () async {
       final source = _Paged()

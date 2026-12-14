@@ -53,7 +53,7 @@ estática hasta conocer el estado de sesión, sin mostrar formularios o contenid
 privado prematuramente. Por ello, una restauración lenta puede prolongar la
 apertura más allá de 2.7 segundos.
 
-Sin sesión se muestra la bienvenida existente, desde donde se abre el login.
+Sin sesión se muestra directamente el login.
 Con sesión válida se muestra `HomeShell`. La splash no reaparece al cerrar
 sesión y Atrás no permite regresar a ella. Se conservan login, registro,
 recuperación y descarte de la pila de autenticación.

@@ -8,7 +8,6 @@ import 'forgot_password_view.dart';
 import 'confirm_email_view.dart';
 import 'login_view.dart';
 import 'register_view.dart';
-import 'welcome_view.dart';
 import 'reset_password_view.dart';
 
 /// La pila de acceso desaparece completa al abrir una sesión.
@@ -63,7 +62,9 @@ class _AuthenticatedFlowState extends State<_AuthenticatedFlow> {
 
   @override
   Widget build(BuildContext context) => NavigatorPopHandler(
-    onPopWithResult: (_) => _navigatorKey.currentState!.pop(),
+    // maybePop respects PopScope: from another tab, back returns to Inicio.
+    // pop() would remove the only route and leave a black screen.
+    onPopWithResult: (_) => _navigatorKey.currentState!.maybePop(),
     child: Navigator(
       key: _navigatorKey,
       onGenerateRoute: (_) =>
@@ -85,18 +86,18 @@ class _AuthFlowState extends State<AuthFlow> {
   @override
   Widget build(BuildContext context) {
     return NavigatorPopHandler(
-      onPopWithResult: (_) => _navigatorKey.currentState!.pop(),
+      onPopWithResult: (_) => _navigatorKey.currentState!.maybePop(),
       child: Navigator(
         key: _navigatorKey,
         onGenerateRoute: (settings) {
+          // El login es la pantalla inicial: sin bienvenida intermedia.
           final page = switch (settings.name) {
-            '/login' => const LoginView(),
             '/register' => const RegisterView(),
             '/forgot-password' => const ForgotPasswordView(),
             '/confirm-email' => ConfirmEmailView(
               email: settings.arguments as String? ?? '',
             ),
-            _ => const WelcomeView(),
+            _ => const LoginView(),
           };
           final reduceMotion = MediaQuery.disableAnimationsOf(context);
           return PageRouteBuilder<void>(

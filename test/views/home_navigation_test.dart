@@ -1,11 +1,11 @@
 import 'package:escom_perdidos/core/constants/escom.dart';
 import 'package:escom_perdidos/core/theme/app_theme.dart';
 import 'package:escom_perdidos/data/models/report.dart';
+import 'package:escom_perdidos/data/models/report_filter.dart';
 import 'package:escom_perdidos/data/models/app_notification.dart';
 import 'package:escom_perdidos/data/models/user.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/repositories/found_items_repository.dart';
-import 'package:escom_perdidos/data/services/location_service.dart';
 import 'package:escom_perdidos/data/services/media_service.dart';
 import 'package:escom_perdidos/data/services/notification_service.dart';
 import 'package:escom_perdidos/viewmodels/auth_viewmodel.dart';
@@ -17,7 +17,7 @@ import '../notification_helpers.dart';
 import 'package:escom_perdidos/viewmodels/notifications_viewmodel.dart';
 import 'package:escom_perdidos/viewmodels/tutorial_viewmodel.dart';
 import 'package:escom_perdidos/views/auth/auth_flow.dart';
-import 'package:escom_perdidos/views/auth/welcome_view.dart';
+import 'package:escom_perdidos/views/auth/login_view.dart';
 import 'package:escom_perdidos/views/home/home_shell.dart';
 import 'package:escom_perdidos/views/home/explore_view.dart';
 import 'package:escom_perdidos/views/reports/report_form_view.dart';
@@ -50,17 +50,34 @@ class _Auth implements AuthRepository {
   @override
   Future<AppUser> updateProfile(AppUser user) async => user;
   @override
-  bool get googleAvailable => false;
-  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Reports implements FoundItemsRepository {
   final items = <Report>[];
   bool rejectWrite = false;
+
+  /// Catálogo en memoria con la misma búsqueda que el servidor; una sola página.
   @override
-  Future<List<Report>> fetchAll() async =>
-      items.where((r) => r.isActive).toList();
+  Future<List<Report>> fetchCatalog(
+    ReportFilter filter, {
+    Report? after,
+    int limit = FoundItemsRepository.pageSize,
+  }) async {
+    if (after != null) return [];
+    return items.where((r) {
+      final text = ReportFilter.normalize(
+        '${r.title} ${r.description} ${r.location} ${r.category.label}',
+      );
+      return r.isActive &&
+          (filter.category == null || r.category == filter.category) &&
+          (filter.location == null || r.location == filter.location) &&
+          filter.words.every(text.contains);
+    }).toList()..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<void> purgeInactivePhotos(Iterable<Report> mine) async {}
   @override
   Future<List<Report>> fetchMine() async =>
       items.where((r) => r.userId == _user.id).toList();
@@ -145,7 +162,6 @@ void main() {
           ChangeNotifierProvider(lazy: false, create: (_) => tutorial),
           ChangeNotifierProvider.value(value: profile),
           Provider.value(value: media),
-          Provider(create: (_) => LocationService()),
         ],
         child: MaterialApp(
           theme: dark ? AppTheme.dark() : AppTheme.light(),
@@ -297,6 +313,26 @@ void main() {
     },
   );
 
+  testWidgets('atrás desde otra pestaña regresa a Inicio sin pantalla negra', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pump(tester, gate: true);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tab(tester, 'Perfil');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeShell), findsOneWidget);
+    expect(find.byKey(const Key('home-search')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'el foco se adapta al girar la pantalla y respeta las áreas del sistema',
     (tester) async {
@@ -348,6 +384,40 @@ void main() {
       expect(find.byKey(const Key('section-tutorial-overlay')), findsNothing);
     },
   );
+
+  for (final (size, scale) in [
+    (const Size(320, 640), 2.0),
+    (const Size(1200, 900), 1.0),
+  ]) {
+    testWidgets(
+      'Inicio separa buscar lo perdido de publicar lo encontrado: $size',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await pump(tester, scale: scale);
+        final lost = find.text('¿Perdiste algo?');
+        final found = find.text('¿Encontraste algo?');
+        expect(lost, findsOneWidget);
+        expect(found, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final lostTop = tester.getTopLeft(lost).dy;
+        final foundTop = tester.getTopLeft(found).dy;
+        if (size.width > 1000) {
+          expect(foundTop, lostTop, reason: 'Lado a lado en pantallas anchas');
+        } else {
+          expect(foundTop, greaterThan(lostTop));
+        }
+        final publish = find.text('Publicar hallazgo');
+        await tester.ensureVisible(publish);
+        await tester.pumpAndSettle();
+        await tester.tap(publish);
+        await tester.pumpAndSettle();
+        expect(find.byType(ReportFormView), findsOneWidget);
+      },
+    );
+  }
 
   testWidgets(
     'cinco pestañas conservan consulta, filtros, scroll y subpestaña de chats',
@@ -455,7 +525,7 @@ void main() {
       expect(repository.items.last.title, 'Termo azul');
       expect(repository.items.last.type, ReportType.found);
       expect(repository.items.last.custody, ItemCustody.student);
-      expect(reports.communityFound.single.title, 'Termo azul');
+      expect(reports.recentFound.single.title, 'Termo azul');
       await tab(tester, 'Inicio');
       expect(find.byType(ReportCard), findsOneWidget);
       await tab(tester, 'Perfil');
@@ -510,7 +580,7 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.byType(ReportCard), findsNothing);
-      expect(reports.communityFound, isEmpty);
+      expect(reports.recentFound, isEmpty);
       expect(reports.mine(_user.id).single.status, ReportStatus.withdrawn);
       expect(tester.takeException(), isNull);
     },
@@ -642,7 +712,7 @@ void main() {
       expect(find.text('Tu centro de notificaciones'), findsOneWidget);
       await auth.logout();
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomeView), findsOneWidget);
+      expect(find.byType(LoginView), findsOneWidget);
       expect(find.byType(HomeShell, skipOffstage: false), findsNothing);
       expect(
         find.text('Tu centro de notificaciones', skipOffstage: false),
@@ -662,8 +732,6 @@ void main() {
     await tab(tester, 'Perfil');
     for (final label in [
       'Mis hallazgos',
-      'Mis búsquedas',
-      'Mis hazañas',
       'Configuración',
     ]) {
       await tester.ensureVisible(find.text(label));

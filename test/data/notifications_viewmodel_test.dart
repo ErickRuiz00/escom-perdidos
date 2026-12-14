@@ -1,10 +1,28 @@
 import 'dart:async';
 import 'package:escom_perdidos/core/errors/app_exception.dart';
 import 'package:escom_perdidos/data/models/app_notification.dart';
+import 'package:escom_perdidos/data/services/notification_service.dart';
 import 'package:escom_perdidos/viewmodels/notifications_viewmodel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import '../notification_helpers.dart';
 import '../recovery_helpers.dart';
+
+class _Alerts extends NotificationService {
+  final shown = <String>[];
+  int permissionRequests = 0;
+  @override
+  Future<bool> requestPermission() async {
+    permissionRequests++;
+    return true;
+  }
+
+  @override
+  Future<void> show({
+    required String key,
+    required String title,
+    required String body,
+  }) async => shown.add(title);
+}
 
 void main() {
   late FakeNotificationsRepository repo;
@@ -220,4 +238,89 @@ void main() {
       expect(vm.saving, isFalse);
     },
   );
+
+  group('notificaciones del celular', () {
+    late _Alerts alerts;
+    setUp(() {
+      vm.dispose();
+      alerts = _Alerts();
+      vm = NotificationsViewModel(repository: repo, alerts: alerts);
+    });
+
+    Future<void> startWithAlerts() async {
+      vm.bindUser(recoveryA);
+      vm.systemAlerts = true;
+      await Future<void>.delayed(Duration.zero);
+      await vm.load();
+    }
+
+    test('solo avisa eventos nuevos, sin leer y con alerta activa', () async {
+      repo.rows = [notification()];
+      await startWithAlerts();
+      expect(alerts.shown, isEmpty, reason: 'lo previo no se repite');
+      expect(alerts.permissionRequests, 1);
+      repo.rows = [
+        ...repo.rows,
+        notification(index: 2),
+        notification(index: 3, alert: false),
+        notification(index: 4, readAt: DateTime.utc(2026)),
+      ];
+      repo.changed!();
+      await vm.load();
+      expect(alerts.shown, ['Aviso 2']);
+      repo.changed!();
+      await vm.load();
+      expect(alerts.shown, ['Aviso 2'], reason: 'no se repite');
+      vm.systemAlerts = true;
+      expect(alerts.permissionRequests, 1, reason: 'una vez por cuenta');
+    });
+
+    test('el chat abierto no se notifica; otro chat sí', () async {
+      repo.rows = [notification()];
+      await startWithAlerts();
+      vm.activeConversationId = recoveryConversation;
+      repo.rows = [
+        ...repo.rows,
+        notification(
+          index: 2,
+          kind: NotificationKind.privateMessage,
+          conversationId: recoveryConversation,
+        ),
+        notification(
+          index: 3,
+          kind: NotificationKind.privateMessage,
+          conversationId: 'otro-chat',
+        ),
+      ];
+      repo.changed!();
+      await vm.load();
+      expect(alerts.shown, ['Aviso 3']);
+    });
+
+    test('más de tres avisos nuevos se agrupan en un resumen', () async {
+      repo.rows = [notification()];
+      await startWithAlerts();
+      repo.rows = [for (var i = 1; i <= 6; i++) notification(index: i)];
+      repo.changed!();
+      await vm.load();
+      expect(alerts.shown, ['Tienes 5 avisos nuevos']);
+    });
+
+    test('apagado no avisa y los avisos antiguos paginados tampoco', () async {
+      repo.rows = [for (var i = 1; i <= 60; i++) notification(index: i)];
+      vm.bindUser(recoveryA);
+      await Future<void>.delayed(Duration.zero);
+      await vm.load();
+      repo.rows = [...repo.rows, notification(index: 61)];
+      repo.changed!();
+      await vm.load();
+      expect(alerts.shown, isEmpty);
+      expect(alerts.permissionRequests, 0);
+      vm.systemAlerts = true;
+      await vm.loadMore();
+      repo.changed!();
+      await vm.load();
+      expect(alerts.shown, isEmpty);
+    });
+  });
 }

@@ -38,14 +38,14 @@ try {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid $$;
     grant usage on schema public,auth to anon,authenticated; grant execute on function auth.uid() to anon,authenticated;
     insert into auth.users values('${A}'),('${B}'),('${C}');`);
-  for(const file of ['202611180001_create_found_items.sql','202611210001_recovery_requests_chat.sql']) {
+  for(const file of ['202611180001_create_found_items.sql','202611210001_recovery_requests_chat.sql','202612070002_recovery_lifecycle.sql']) {
     await db.exec(await readFile(new URL(`../../supabase/migrations/${file}`,import.meta.url),'utf8'));
   }
   await db.exec(`insert into public.found_items(id,finder_id,title,category,description,found_on,zone,custody) values
     ('${ITEM}','${A}','Termo azul','bottles','Termo azul de prueba',current_date-1,'Biblioteca','student'),
     ('${PREF}','${A}','Llaves rojas','keys','Llaves de prueba',current_date-1,'Explanada','prefecture')`);
-  await test('RLS activado y sin escritura directa en las seis tablas privadas',async()=>{
-    for(const table of ['recovery_requests','recovery_conversations','recovery_messages','recovery_events','recovery_blocks','recovery_abuse_reports']) {
+  await test('RLS activado y sin escritura directa en las cinco tablas privadas',async()=>{
+    for(const table of ['recovery_requests','recovery_conversations','recovery_messages','recovery_events','recovery_blocks']) {
       assert.equal((await db.query(`select relrowsecurity from pg_class where oid='public.${table}'::regclass`)).rows[0].relrowsecurity,true);
       await denied(()=>as(B,`delete from public.${table}`));
       await denied(()=>as(B,`update public.${table} set created_at=now()`));
@@ -116,7 +116,6 @@ try {
     assert.deepEqual(await manage(B,'confirm',R,3),r);
     assert.equal((await as(A,`select status from public.found_items where id='${ITEM}'`)).rows[0].status,'returned');
     assert.equal((await as(C,`select close_reason from public.recovery_requests where id='${S}'`)).rows[0].close_reason,'item_returned');
-    assert.equal((await as(B,'select * from public.recovery_messages')).rows.length,0);
     await denied(()=>request(C,M),'P0001');
   });
   await test('tercero no confirma y cliente no marca returned directamente',async()=>{
@@ -156,13 +155,49 @@ try {
     await as(B,`select public.encuentralo_block_user('${B}','${A}',false)`);
     assert.equal((await as(B,'select * from public.recovery_blocks')).rows.length,0);
   });
-  await test('reporte de abuso privado, idempotente y restringido a participantes',async()=>{
-    await request();
-    await as(B,`select public.encuentralo_report_abuse('${B}','${M}','${R}','Mensaje intimidante de prueba')`);
-    await as(B,`select public.encuentralo_report_abuse('${B}','${M}','${R}','Mensaje intimidante de prueba')`);
-    assert.equal((await as(B,'select * from public.recovery_abuse_reports')).rows.length,1);
-    assert.equal((await as(A,'select * from public.recovery_abuse_reports')).rows.length,0);
-    await denied(()=>as(C,`select public.encuentralo_report_abuse('${C}','${S}','${R}','Reporte de usuario ajeno')`));
+  await test('devolución confirmada deja el chat en solo lectura para A y B, no para C',async()=>{
+    await request(); await manage(A,'accept'); const conv=await conversation();
+    await send(B,conv); await send(A,conv,S,'Respuesta del encontrador');
+    await manage(A,'confirm',R,2); await manage(B,'confirm',R,3);
+    assert.equal((await as(A,'select * from public.recovery_messages')).rows.length,2);
+    assert.equal((await as(B,'select * from public.recovery_messages')).rows.length,2);
+    assert.equal((await as(C,'select * from public.recovery_messages')).rows.length,0);
+    await denied(()=>send(B,conv,ITEM,'Mensaje después de entregar'));
+    await as(B,`select public.encuentralo_block_user('${B}','${A}',true)`);
+    assert.equal((await as(A,'select * from public.recovery_messages')).rows.length,0);
+    assert.equal((await as(B,'select * from public.recovery_messages')).rows.length,0);
+  });
+  await test('rechazo y cancelación ocultan los mensajes',async()=>{
+    await request(); await manage(A,'accept'); const conv=await conversation(); await send(B,conv);
+    await manage(B,'cancel',R,2);
+    assert.equal((await as(B,'select * from public.recovery_messages')).rows.length,0);
+    assert.equal((await as(A,'select * from public.recovery_messages')).rows.length,0);
+  });
+  await test('reportes de abuso eliminados',async()=>{
+    assert.equal((await db.query(`select to_regclass('public.recovery_abuse_reports') as t`)).rows[0].t,null);
+    assert.equal((await db.query(`select count(*)::int as n from pg_proc where proname='encuentralo_report_abuse'`)).rows[0].n,0);
+  });
+  await test('Prefectura fija su fecha una vez y el catálogo la muestra 60 días',async()=>{
+    const at=(await as(A,`select prefecture_at from public.found_items where id='${PREF}'`)).rows[0].prefecture_at;
+    assert.ok(at);
+    assert.equal((await as(B,`select * from public.found_items where id='${PREF}'`)).rows.length,1);
+    await as(A,`update public.found_items set title='Llaves rojas grandes' where id='${PREF}'`);
+    assert.deepEqual((await as(A,`select prefecture_at from public.found_items where id='${PREF}'`)).rows[0].prefecture_at,at);
+    await as(A,`update public.found_items set custody='prefecture' where id='${ITEM}'`);
+    assert.ok((await as(A,`select prefecture_at from public.found_items where id='${ITEM}'`)).rows[0].prefecture_at);
+    await denied(()=>as(A,`update public.found_items set prefecture_at=null where id='${ITEM}'`));
+    await db.exec(`reset role; alter table public.found_items disable trigger user;
+      update public.found_items set prefecture_at=now()-interval '61 days' where id='${PREF}';
+      alter table public.found_items enable trigger user`);
+    assert.equal((await as(B,`select * from public.found_items where id='${PREF}'`)).rows.length,0);
+    assert.equal((await as(A,`select * from public.found_items where id='${PREF}'`)).rows.length,1);
+  });
+  await test('retirar o devolver desvincula la foto',async()=>{
+    await db.exec(`reset role; alter table public.found_items disable trigger user;
+      update public.found_items set photo_path='${A}/${ITEM}/${M}.jpg' where id='${ITEM}';
+      alter table public.found_items enable trigger user`);
+    await as(A,`update public.found_items set status='withdrawn' where id='${ITEM}'`);
+    assert.equal((await as(A,`select photo_path from public.found_items where id='${ITEM}'`)).rows[0].photo_path,null);
   });
   await test('actor de origen obligatorio: cambio de cuenta no envía evidencia, acciones o mensajes',async()=>{
     await denied(()=>as(C,`select public.encuentralo_request_recovery('${B}','${R}','${ITEM}','${evidence}')`));
@@ -171,7 +206,6 @@ try {
     await denied(()=>as(B,`select public.encuentralo_manage_recovery('${B}','${R}','confirm',null)`),'40001');
     await denied(()=>as(B,`select public.encuentralo_send_message('${A}','${M}','${conv}','mensaje suplantado')`));
     await denied(()=>as(B,`select public.encuentralo_block_user('${A}','${B}',true)`));
-    await denied(()=>as(B,`select public.encuentralo_report_abuse('${A}','${M}','${R}','reporte suplantado')`));
   });
   await test('máximo diez solicitudes al día incluso sobre distintos hallazgos',async()=>{
     for(let i=0;i<11;i++) {

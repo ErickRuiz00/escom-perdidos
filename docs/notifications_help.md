@@ -85,10 +85,23 @@ de 50 eventos nuevos. Se vuelven a consultar lecturas de otros dispositivos.
 Al cerrar sesión se eliminan datos, contadores, preferencias y suscripciones;
 se descartan respuestas y callbacks de sesiones anteriores.
 
-Solo son avisos **dentro de la aplicación**. No se añaden Firebase, FCM,
-proveedores push, email, tareas en segundo plano ni permisos del sistema.
-El servicio local heredado de fases anteriores no recibe eventos Supabase
-ni se usa para simular recepción con la aplicación cerrada.
+### Notificaciones en el celular
+
+Cuando el centro recibe un aviso nuevo, sin leer y con alerta activa, también
+se muestra como notificación local del sistema (`flutter_local_notifications`).
+Funciona con la app abierta o en segundo plano; **no hay push**: no se añaden
+Firebase, FCM ni tareas en segundo plano, así que con la app cerrada los avisos
+se ven al volver a abrirla.
+
+- Lo que ya existía al abrir la app no se repite en el celular.
+- Los mensajes del chat que está abierto en pantalla no se notifican.
+- Más de tres avisos nuevos a la vez se agrupan en un resumen.
+- Tocar la notificación abre el centro de avisos.
+- El interruptor general «Notificaciones en el celular» está en Preferencias
+  de avisos (`profiles.notifications_enabled`). Al activarlo, o al entrar con él
+  activo, se pide el permiso de Android 13+ una vez por sesión.
+- La preferencia `matches` sigue en la base de datos, pero ya no se muestra:
+  no existen coincidencias que avisar.
 
 ## Tutorial y ayuda
 
@@ -110,10 +123,9 @@ migración ni vuelve a invitar a quienes ya completaron u omitieron la guía.
 Esas cuentas pueden repetirla con «Ver tutorial».
 
 Las FAQ explican publicaciones, Mis hallazgos, recuperación, propiedad, chats,
-devoluciones, Prefectura, avisos y seguridad. El enlace para reportar abuso
-abre las solicitudes existentes; se utiliza la acción «Reportar abuso»,
-su formulario y RPC originales.
-No se crea otro sistema de reportes. No se inventan horarios, direcciones,
+devoluciones, Prefectura, avisos y seguridad. El enlace de seguridad abre las
+solicitudes, donde está «Bloquear participante». Los reportes de abuso se
+eliminaron porque nadie los revisaba. No se inventan horarios, direcciones,
 procedimientos oficiales, atención automática ni garantías de moderación.
 
 ## Verificación y pruebas manuales pendientes
@@ -162,15 +174,15 @@ Pruebas manuales después de aplicar SQL:
 - Cortar/restablecer red y dejar más de 50 avisos nuevos; recuperar todos sin
   duplicados. Probar reanudación y lectura desde otra sesión de la misma cuenta.
 - Omitir y repetir la guía, recorrer las cinco secciones y terminarla; revisar ayuda y
-  acceso a Reportar abuso en ambos temas y con fuente grande.
+  acceso a las solicitudes en ambos temas y con fuente grande.
 - Con app cerrada no se espera push. Abrirla y recuperar los eventos guardados.
 
 ## Pendientes para Fase 6 (no implementados)
 
 - Eliminar «Programar encuentro»; coordinar exclusivamente por chat.
-- Eliminar «Bloquear usuario», conservando «Reportar abuso».
 
-La Fase 5 conserva ambas funciones tal como estaban en Fase 4.
+Decisión posterior: se conserva «Bloquear participante» y se eliminan los
+reportes de abuso (migración `202612070002_recovery_lifecycle.sql`).
 
 Referencias de implementación:
 [Postgres Changes y RLS](https://supabase.com/docs/guides/realtime/postgres-changes),
