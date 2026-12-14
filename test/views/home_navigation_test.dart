@@ -367,6 +367,40 @@ void main() {
     },
   );
 
+  for (final (size, scale) in [
+    (const Size(320, 640), 2.0),
+    (const Size(1200, 900), 1.0),
+  ]) {
+    testWidgets(
+      'Inicio separa buscar lo perdido de publicar lo encontrado: $size',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await pump(tester, scale: scale);
+        final lost = find.text('¿Perdiste algo?');
+        final found = find.text('¿Encontraste algo?');
+        expect(lost, findsOneWidget);
+        expect(found, findsOneWidget);
+        expect(tester.takeException(), isNull);
+        final lostTop = tester.getTopLeft(lost).dy;
+        final foundTop = tester.getTopLeft(found).dy;
+        if (size.width > 1000) {
+          expect(foundTop, lostTop, reason: 'Lado a lado en pantallas anchas');
+        } else {
+          expect(foundTop, greaterThan(lostTop));
+        }
+        final publish = find.text('Publicar hallazgo');
+        await tester.ensureVisible(publish);
+        await tester.pumpAndSettle();
+        await tester.tap(publish);
+        await tester.pumpAndSettle();
+        expect(find.byType(ReportFormView), findsOneWidget);
+      },
+    );
+  }
+
   testWidgets(
     'cinco pestañas conservan consulta, filtros, scroll y subpestaña de chats',
     (tester) async {
