@@ -21,11 +21,10 @@ Trabajo en `feature/home-navigation`, creada desde `main` limpio después de
   de zona. Incluyen nombre, categoría y custodia: Alumno o Prefectura. Los registros
   antiguos sin este dato muestran «Custodia sin especificar».
 - Perfil muestra nombre y correo de la sesión, edición de datos y avatar,
-  Mis hallazgos, Mis búsquedas, Mis hazañas, Configuración y cierre de sesión.
+  Mis hallazgos, Configuración y cierre de sesión.
   Configuración conserva modo oscuro y cambio de contraseña.
 - Chats tiene Solicitudes y Conversaciones con estados preparatorios explícitos.
-  Notificaciones, Mis búsquedas y Mis hazañas también indican su disponibilidad
-  futura. No se simulan conversaciones, avisos, logros ni contadores de actividad.
+  No se simulan conversaciones, avisos, logros ni contadores de actividad.
 
 ## Separación de datos
 
