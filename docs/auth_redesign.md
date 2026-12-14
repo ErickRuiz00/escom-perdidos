@@ -1,25 +1,29 @@
 ﻿# Acceso y navegación
 
-La aplicación utiliza el tema institucional global en bienvenida, login,
+La aplicación utiliza el tema institucional global en login,
 registro y recuperación. No existe un tema oscuro local que reemplace la
 preferencia general. Los tokens están documentados en [theme_palette.md](theme_palette.md).
 
 Al arrancar se muestra la [splash de 2.7 segundos](splash_screen.md) en paralelo
-con la restauración de sesión. Sin sesión se abre la bienvenida; con sesión
+con la restauración de sesión. Sin sesión se abre el login; con sesión
 válida, HomeShell. Si la restauración tarda más, se espera en la splash.
 
-AuthFlow conserva su Navigator con bienvenida (`/`), correo (`/login`), registro
-(`/register`) y recuperación (`/forgot-password`). Login y registro se reemplazan;
-Atrás vuelve a bienvenida. Recuperación se apila sobre login y vuelve a él.
-Al autenticar se desmonta toda la pila de acceso. Logout crea una bienvenida
-nueva, sin reproducir la splash. Cambiar de tema conserva la ruta y los campos.
+AuthFlow conserva su Navigator con login (`/`, la primera pantalla), registro
+(`/register`), confirmación de correo (`/confirm-email`) y recuperación
+(`/forgot-password`). Registro y recuperación se apilan sobre el login y
+vuelven a él («Inicia sesión», «Volver a iniciar sesión» o Atrás), sin acumular
+pantallas. Al autenticar se desmonta toda la pila de acceso. Logout abre un
+login nuevo, sin reproducir la splash. Cambiar de tema conserva la ruta y los campos.
 
 La animación de objetos escolares fue eliminada por petición del usuario:
 widget ParticleGlobe y respaldo, selectores, créditos, archivos Rive original
-y adaptado, herramienta de adaptación y dependencias rive/rive_native. La
-bienvenida mantiene solamente marca, textos y acciones de acceso. La animación
+y adaptado, herramienta de adaptación y dependencias rive/rive_native. La animación
 del circuito de la splash se conserva y utiliza solo Flutter.
 
-Google sigue deshabilitado hasta configurar OAuth y backend. El acceso por
-correo, registro, validación y recuperación conservan su lógica y servicios.
+El acceso es solo con correo y contraseña. Se eliminó el inicio con Google
+(botón deshabilitado, `GoogleAuthService`, dependencia `google_sign_in` y
+`GOOGLE_SERVER_CLIENT_ID`) porque el proyecto no usa Google Cloud. Con un solo
+método ya no hace falta una pantalla de bienvenida que elija entre ellos: se
+eliminó y el login muestra la marca. Registro, validación y recuperación
+conservan su lógica y servicios.
 Los formularios permiten desplazarse con teclado y texto ampliado.
