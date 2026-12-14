@@ -358,6 +358,20 @@ class AuthRepository {
           'Si ya confirmaste el correo, intenta iniciar sesión con tu contraseña.',
         );
       }
+      // A newer request replaces the verifier, so links from older emails fail.
+      // Expired links arrive as ?error=access_denied&error_code=otp_expired.
+      if (const {
+            'flow_state_not_found',
+            'flow_state_expired',
+            'bad_code_verifier',
+          }.contains(e.code) ||
+          (e.code == 'access_denied' && e.statusCode == 'otp_expired')) {
+        throw AuthException(
+          'Este enlace ya se usó, venció o no es el más reciente. '
+          'Abre el último correo que recibiste o solicita un enlace nuevo.',
+          cause: e,
+        );
+      }
       final message = switch (e.code) {
         'invalid_credentials' => 'Correo o contraseña incorrectos.',
         'email_not_confirmed' => 'Confirma tu correo antes de iniciar sesión.',

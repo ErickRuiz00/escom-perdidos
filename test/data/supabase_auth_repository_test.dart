@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:async';
 
 import 'package:escom_perdidos/core/errors/app_exception.dart';
+import 'package:escom_perdidos/data/local/supabase_auth_storage.dart';
 import 'package:escom_perdidos/data/repositories/auth_repository.dart';
 import 'package:escom_perdidos/data/services/supabase_service.dart';
 import 'package:escom_perdidos/data/services/auth_link_service.dart';
@@ -40,6 +41,7 @@ class _Backend {
   bool missingProfile = false;
   bool rejectProfile = false;
   bool rejectLink = false;
+  bool rejectPkce = false;
   final avatars = <String>{};
   final profile = <String, dynamic>{
     'id': _id,
@@ -111,6 +113,14 @@ class _Backend {
           var status = 200;
           if (path.endsWith('/signup')) {
             response = {...user, 'email_confirmed_at': null};
+          } else if (path.endsWith('/token') &&
+              rejectPkce &&
+              request.url.queryParameters['grant_type'] == 'pkce') {
+            status = 404;
+            response = {
+              'code': 'flow_state_not_found',
+              'msg': 'invalid flow state, no valid flow state found',
+            };
           } else if (path.endsWith('/token')) {
             status = rejectLogin ? 400 : 200;
             response = rejectLogin
@@ -542,6 +552,32 @@ void main() {
   );
 
   test(
+    'recovery link opened while logged out stays on the new password screen',
+    () async {
+      final links = AuthLinkService();
+      final vm = AuthViewModel(repository, links: links);
+      addTearDown(links.dispose);
+      addTearDown(vm.dispose);
+      await vm.restoreSession();
+      expect(vm.status, AuthStatus.unauthenticated);
+      final completed = Completer<void>();
+      vm.addListener(() {
+        if (vm.status == AuthStatus.passwordRecovery &&
+            !vm.busy &&
+            !completed.isCompleted) {
+          completed.complete();
+        }
+      });
+      links.receive(backend.link('recovery'));
+      await completed.future.timeout(const Duration(seconds: 5));
+      // The SDK announces the sign-out of the old session asynchronously.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(vm.status, AuthStatus.passwordRecovery);
+      expect(await vm.finishPasswordRecovery('NewPassword2026'), isTrue);
+    },
+  );
+
+  test(
     'recovery link during an existing session removes that session and can cancel',
     () async {
       final links = AuthLinkService();
@@ -607,7 +643,8 @@ void main() {
       final pkceRepository = AuthRepository(
         supabase: SupabaseService(
           client: pkceClient,
-          recoveryClientFactory: () => backend.client(pkceStorage: storage),
+          recoveryClientFactory: () =>
+              backend.client(pkceStorage: LinkPkceStorage(storage)),
         ),
       );
       addTearDown(pkceRepository.cancelPasswordRecovery);
@@ -658,7 +695,8 @@ void main() {
       final pkceRepository = AuthRepository(
         supabase: SupabaseService(
           client: pkceClient,
-          recoveryClientFactory: () => backend.client(pkceStorage: storage),
+          recoveryClientFactory: () =>
+              backend.client(pkceStorage: LinkPkceStorage(storage)),
         ),
       );
       await expectLater(
@@ -674,6 +712,65 @@ void main() {
       );
     },
   );
+
+  test(
+    'an old or used recovery link keeps the verifier for the newest link',
+    () async {
+      final storage = _PkceStorage();
+      final pkceClient = backend.client(pkceStorage: storage);
+      addTearDown(pkceClient.dispose);
+      final pkceRepository = AuthRepository(
+        supabase: SupabaseService(
+          client: pkceClient,
+          recoveryClientFactory: () =>
+              backend.client(pkceStorage: LinkPkceStorage(storage)),
+        ),
+      );
+      addTearDown(pkceRepository.cancelPasswordRecovery);
+      await pkceRepository.requestPasswordReset('ana@example.org');
+      backend.rejectPkce = true;
+      await expectLater(
+        pkceRepository.openAuthLink(
+          Uri.parse('${AuthLinkService.recoveryRedirect}?code=old-code'),
+        ),
+        throwsA(
+          isA<AuthException>().having(
+            (e) => e.message,
+            'message',
+            contains('más reciente'),
+          ),
+        ),
+      );
+      expect(storage.values, isNotEmpty);
+      backend.rejectPkce = false;
+      expect(
+        await pkceRepository.openAuthLink(
+          Uri.parse('${AuthLinkService.recoveryRedirect}?code=new-code'),
+        ),
+        isTrue,
+      );
+      expect(storage.values, isEmpty);
+      await pkceRepository.finishPasswordRecovery('NewPassword2026');
+    },
+  );
+
+  test('expired email links ask for the newest email', () async {
+    await expectLater(
+      repository.openAuthLink(
+        Uri.parse(
+          '${AuthLinkService.recoveryRedirect}?error=access_denied'
+          '&error_code=otp_expired&error_description=Email+link+is+invalid',
+        ),
+      ),
+      throwsA(
+        isA<AuthException>().having(
+          (e) => e.message,
+          'message',
+          contains('venció'),
+        ),
+      ),
+    );
+  });
 
   test('server signout removes authenticated state', () async {
     final vm = AuthViewModel(repository);
