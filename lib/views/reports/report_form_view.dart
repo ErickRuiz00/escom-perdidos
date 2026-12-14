@@ -162,23 +162,32 @@ class _ReportFormState extends State<_ReportForm> {
                                     ).colorScheme.surfaceContainerHighest,
                                     child: InkWell(
                                       onTap: _pickPhoto,
-                                      child: Column(
-                                        mainAxisAlignment:
-                                            MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.add_a_photo_outlined,
-                                            size: 40,
-                                            color: Theme.of(
-                                              context,
-                                            ).colorScheme.primary,
+                                      // Con texto grande el recuadro 16:10 no
+                                      // crece: el contenido se reduce.
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(12),
+                                        child: FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.add_a_photo_outlined,
+                                                size: 40,
+                                                color: Theme.of(
+                                                  context,
+                                                ).colorScheme.primary,
+                                              ),
+                                              const SizedBox(height: 8),
+                                              const Text(
+                                                'Agregar foto opcional',
+                                              ),
+                                              const Text(
+                                                'JPEG, PNG o WebP · hasta 3 MiB',
+                                              ),
+                                            ],
                                           ),
-                                          const SizedBox(height: 8),
-                                          const Text('Agregar foto opcional'),
-                                          const Text(
-                                            'JPEG, PNG o WebP · hasta 3 MiB',
-                                          ),
-                                        ],
+                                        ),
                                       ),
                                     ),
                                   ),
