@@ -115,7 +115,7 @@ class _ConfirmEmailViewState extends State<ConfirmEmailView> {
                   ? null
                   : () {
                       vm.clearError();
-                      Navigator.of(context).pushReplacementNamed('/login');
+                      Navigator.of(context).popUntil((route) => route.isFirst);
                     },
               child: const Text('Volver a iniciar sesión'),
             ),

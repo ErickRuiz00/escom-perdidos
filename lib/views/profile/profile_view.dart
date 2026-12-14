@@ -286,22 +286,16 @@ class SettingsView extends StatelessWidget {
                           : (value) => _theme(context, value),
                     ),
                     const Divider(height: 1),
-                    if (!user.isGoogle)
-                      _ProfileLink(
-                        icon: Icons.password_rounded,
-                        title: 'Cambiar contraseña',
-                        subtitle: 'Protege el acceso a tu cuenta',
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const ChangePasswordView(),
-                          ),
+                    _ProfileLink(
+                      icon: Icons.password_rounded,
+                      title: 'Cambiar contraseña',
+                      subtitle: 'Protege el acceso a tu cuenta',
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ChangePasswordView(),
                         ),
-                      )
-                    else
-                      const ListTile(
-                        leading: Icon(Icons.verified_user_outlined),
-                        title: Text('Cuenta vinculada con Google'),
                       ),
+                    ),
                     const Divider(height: 1),
                     _ProfileLink(
                       icon: Icons.notifications_none_rounded,

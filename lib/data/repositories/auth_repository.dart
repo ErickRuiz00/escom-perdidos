@@ -24,7 +24,6 @@ class AuthRepository {
   final bool emailOtpEnabled;
   sb.SupabaseClient? _recoveryClient;
 
-  bool get googleAvailable => false;
   Stream<sb.AuthState> get authChanges => _supabase.authChanges;
 
   Future<AppUser?> register({
@@ -79,10 +78,6 @@ class AuthRepository {
       emailRedirectTo: AuthLinkService.confirmationRedirect,
     );
   });
-
-  Future<AppUser?> signInWithGoogle() async => throw const AuthException(
-    'El acceso con Google estará disponible en una fase posterior.',
-  );
 
   Future<AppUser?> restoreSession() => _guard(() async {
     final client = _supabase.client;

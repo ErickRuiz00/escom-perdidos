@@ -31,22 +31,17 @@ class _LoginViewState extends State<LoginView> {
     await context.read<AuthViewModel>().login(_email.text, _password.text);
   }
 
-  void _open(String route, {bool replace = false}) {
+  void _open(String route) {
     context.read<AuthViewModel>().clearError();
-    if (replace) {
-      Navigator.of(context).pushReplacementNamed(route);
-    } else {
-      Navigator.of(context).pushNamed(route);
-    }
+    Navigator.of(context).pushNamed(route);
   }
 
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<AuthViewModel>();
     return AuthScaffold(
-      showBack: true,
-      title: 'Qué bueno verte de nuevo',
-      subtitle: 'Entra con tu correo y sigue buscando.',
+      title: 'Inicia sesión',
+      subtitle: 'Objetos perdidos y encontrados de ESCOM. Entra con tu correo.',
       child: Form(
         key: _formKey,
         autovalidateMode: AutovalidateMode.onUserInteraction,
@@ -106,25 +101,10 @@ class _LoginViewState extends State<LoginView> {
                 onPressed: _submit,
               ),
               const SizedBox(height: 20),
-              const Row(
-                children: [
-                  Expanded(child: Divider()),
-                  Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 12),
-                    child: Text('o'),
-                  ),
-                  Expanded(child: Divider()),
-                ],
-              ),
-              const SizedBox(height: 20),
-              const GoogleAccessButton(),
-              const SizedBox(height: 24),
               AccountLink(
                 prompt: '¿No tienes cuenta?',
                 label: 'Regístrate',
-                onPressed: vm.busy
-                    ? null
-                    : () => _open('/register', replace: true),
+                onPressed: vm.busy ? null : () => _open('/register'),
               ),
             ],
           ),

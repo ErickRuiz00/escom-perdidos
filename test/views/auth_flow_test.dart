@@ -15,7 +15,6 @@ import 'package:escom_perdidos/views/auth/confirm_email_view.dart';
 import 'package:escom_perdidos/views/auth/login_view.dart';
 import 'package:escom_perdidos/views/auth/register_view.dart';
 import 'package:escom_perdidos/views/auth/reset_password_view.dart';
-import 'package:escom_perdidos/views/auth/welcome_view.dart';
 import 'package:escom_perdidos/views/splash_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -54,9 +53,6 @@ class _AuthRepository implements AuthRepository {
 
   @override
   Stream<sb.AuthState> get authChanges => const Stream.empty();
-
-  @override
-  bool get googleAvailable => false;
 
   @override
   Future<AppUser?> restoreSession() async => pendingRestore?.future;
@@ -169,7 +165,6 @@ void main() {
   ) async {
     await vm.restoreSession();
     await _pump(tester, vm);
-    await _tap(tester, 'Iniciar con correo');
     await tester.enterText(find.byType(TextFormField).first, 'ana@ipn.mx');
     await _pump(tester, vm, dark: true);
     expect(find.byType(LoginView), findsOneWidget);
@@ -193,14 +188,14 @@ void main() {
     await vm.restoreSession();
     await _pump(tester, vm, finishSplash: false);
     expect(find.byType(SplashScreen), findsOneWidget);
-    expect(find.byType(WelcomeView), findsNothing);
+    expect(find.byType(LoginView), findsNothing);
 
     await tester.pump(const Duration(milliseconds: 2699));
     expect(find.byType(SplashScreen), findsOneWidget);
     await tester.pump(const Duration(milliseconds: 1));
     await tester.pumpAndSettle();
     expect(find.byType(SplashScreen), findsNothing);
-    expect(find.byType(WelcomeView), findsOneWidget);
+    expect(find.byType(LoginView), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byType(SplashScreen, skipOffstage: false), findsNothing);
@@ -214,12 +209,12 @@ void main() {
       await _pump(tester, vm, finishSplash: false);
       await tester.pump(const Duration(seconds: 5));
       expect(find.byType(SplashScreen), findsOneWidget);
-      expect(find.byType(WelcomeView), findsNothing);
+      expect(find.byType(LoginView), findsNothing);
       expect(find.text('Área privada'), findsNothing);
 
       repository.pendingRestore!.complete(null);
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomeView), findsOneWidget);
+      expect(find.byType(LoginView), findsOneWidget);
       expect(find.byType(SplashScreen), findsNothing);
     },
   );
@@ -240,7 +235,7 @@ void main() {
     expect(find.text('Área privada'), findsOneWidget);
     await vm.logout();
     await tester.pump();
-    expect(find.byType(WelcomeView), findsOneWidget);
+    expect(find.byType(LoginView), findsOneWidget);
     expect(find.byType(SplashScreen), findsNothing);
   });
 
@@ -317,26 +312,21 @@ void main() {
   );
 
   testWidgets(
-    'espera la restauración; sesión válida omite bienvenida y logout vuelve',
+    'espera la restauración; sesión válida omite el login y logout vuelve',
     (tester) async {
       repository.pendingRestore = Completer<AppUser?>();
       unawaited(vm.restoreSession());
       await _pump(tester, vm);
       expect(find.byType(SplashView), findsOneWidget);
-      expect(find.byType(WelcomeView), findsNothing);
+      expect(find.byType(LoginView), findsNothing);
       repository.pendingRestore!.complete(_user);
       await tester.pumpAndSettle();
       expect(find.text('Área privada'), findsOneWidget);
-      expect(find.byType(WelcomeView), findsNothing);
+      expect(find.byType(LoginView), findsNothing);
       await vm.logout();
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomeView), findsOneWidget);
-      final google = tester.widget<FilledButton>(
-        find.byWidgetPredicate(
-          (widget) => widget is FilledButton && widget.onPressed == null,
-        ),
-      );
-      expect(google.onPressed, isNull);
+      expect(find.byType(LoginView), findsOneWidget);
+      expect(find.textContaining('Google'), findsNothing);
     },
   );
 
@@ -345,7 +335,6 @@ void main() {
     (tester) async {
       await vm.restoreSession();
       await _pump(tester, vm);
-      await _tap(tester, 'Iniciar con correo');
       await _tap(tester, 'Iniciar sesión');
       expect(repository.loginCalls, 0);
       expect(find.text('El correo es obligatorio'), findsOneWidget);
@@ -358,11 +347,9 @@ void main() {
       await _tap(tester, 'Iniciar sesión');
       expect(find.text('Área privada'), findsOneWidget);
       expect(find.byType(LoginView, skipOffstage: false), findsNothing);
-      expect(find.byType(WelcomeView, skipOffstage: false), findsNothing);
       await vm.logout();
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomeView), findsOneWidget);
-      expect(find.byType(LoginView, skipOffstage: false), findsNothing);
+      expect(find.byType(LoginView), findsOneWidget);
     },
   );
 
@@ -445,7 +432,6 @@ void main() {
       vm = AuthViewModel(repository, links: links);
       await vm.restoreSession();
       await _pump(tester, vm);
-      await _tap(tester, 'Iniciar con correo');
       await _tap(tester, '¿Olvidaste tu contraseña?');
       await tester.enterText(
         find.byType(TextFormField).first,
@@ -466,7 +452,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(1), 'Nueva2026');
       await _tap(tester, 'Guardar nueva contraseña');
       expect(repository.resetCalls, 1);
-      expect(find.byType(WelcomeView), findsOneWidget);
+      expect(find.byType(LoginView), findsOneWidget);
       expect(vm.status, AuthStatus.unauthenticated);
     },
   );
@@ -494,22 +480,26 @@ void main() {
       find.text('Datos personales privados', skipOffstage: false),
       findsNothing,
     );
-    expect(find.byType(WelcomeView), findsOneWidget);
+    expect(find.byType(LoginView), findsOneWidget);
   });
 
   testWidgets(
-    'cambia login/registro sin acumular pantallas y Atrás vuelve a bienvenida',
+    'el login es la primera pantalla y registro vuelve a él sin acumular',
     (tester) async {
       await vm.restoreSession();
       await _pump(tester, vm);
-      await _tap(tester, 'Iniciar con correo');
+      expect(find.byType(LoginView), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
       await _tap(tester, 'Regístrate');
-      expect(find.byType(LoginView, skipOffstage: false), findsNothing);
+      expect(find.byType(RegisterView), findsOneWidget);
       await _tap(tester, 'Inicia sesión');
       expect(find.byType(RegisterView, skipOffstage: false), findsNothing);
+      expect(find.byType(LoginView, skipOffstage: false), findsOneWidget);
+      await _tap(tester, 'Regístrate');
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomeView), findsOneWidget);
+      expect(find.byType(RegisterView, skipOffstage: false), findsNothing);
+      expect(find.byType(LoginView), findsOneWidget);
     },
   );
 
@@ -518,7 +508,6 @@ void main() {
     (tester) async {
       await vm.restoreSession();
       await _pump(tester, vm);
-      await _tap(tester, 'Iniciar con correo');
       await _tap(tester, '¿Olvidaste tu contraseña?');
       await tester.enterText(find.byType(TextFormField).first, 'ana@ipn.mx');
       await _tap(tester, 'Enviar código');
@@ -552,29 +541,21 @@ void main() {
     },
   );
 
-  testWidgets(
-    'bienvenida sin animación escolar ni assets permite abrir login',
-    (tester) async {
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMessageHandler('flutter/assets', (_) async => null);
-      addTearDown(
-        () => messenger.setMockMessageHandler('flutter/assets', null),
-      );
+  testWidgets('login se muestra sin esperar assets ni animación escolar', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMessageHandler('flutter/assets', (_) async => null);
+    addTearDown(() => messenger.setMockMessageHandler('flutter/assets', null));
 
-      await vm.restoreSession();
-      await _pump(tester, vm, reduceMotion: false);
-      // Los botones no esperan la carga ni la animación de entrada.
-      await tester.ensureVisible(find.text('Iniciar con correo'));
-      await tester.tap(find.text('Iniciar con correo'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LoginView), findsOneWidget);
-      expect(tester.takeException(), isNull);
-      await tester.binding.handlePopRoute();
-      await tester.pumpAndSettle();
-      expect(find.byType(ChoiceChip), findsNothing);
-      expect(find.byKey(const Key('school-object-globe')), findsNothing);
-      expect(find.textContaining('sm_motion'), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    await vm.restoreSession();
+    await _pump(tester, vm, reduceMotion: false);
+    // El formulario no espera la carga ni la animación de entrada.
+    expect(find.byType(LoginView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.byKey(const Key('school-object-globe')), findsNothing);
+    expect(find.textContaining('sm_motion'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

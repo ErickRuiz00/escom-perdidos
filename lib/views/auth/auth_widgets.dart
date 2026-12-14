@@ -138,34 +138,6 @@ class AuthEntrance extends StatelessWidget {
   }
 }
 
-/// Se mantiene explícitamente deshabilitado hasta configurar OAuth y backend.
-class GoogleAccessButton extends StatelessWidget {
-  const GoogleAccessButton({super.key});
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Semantics(
-        hint: 'Próximamente. Usa tu correo para entrar.',
-        child: FilledButton.icon(
-          onPressed: null,
-          icon: const Icon(Icons.g_mobiledata_rounded, size: 28),
-          label: const Text('Continuar con Google'),
-        ),
-      ),
-      const SizedBox(height: 8),
-      Text(
-        'Google estará disponible próximamente.',
-        textAlign: TextAlign.center,
-        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-          color: Theme.of(context).colorScheme.onSurfaceVariant,
-        ),
-      ),
-    ],
-  );
-}
-
 class AccountLink extends StatelessWidget {
   const AccountLink({
     super.key,

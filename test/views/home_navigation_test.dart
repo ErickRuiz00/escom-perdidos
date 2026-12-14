@@ -17,7 +17,7 @@ import '../notification_helpers.dart';
 import 'package:escom_perdidos/viewmodels/notifications_viewmodel.dart';
 import 'package:escom_perdidos/viewmodels/tutorial_viewmodel.dart';
 import 'package:escom_perdidos/views/auth/auth_flow.dart';
-import 'package:escom_perdidos/views/auth/welcome_view.dart';
+import 'package:escom_perdidos/views/auth/login_view.dart';
 import 'package:escom_perdidos/views/home/home_shell.dart';
 import 'package:escom_perdidos/views/home/explore_view.dart';
 import 'package:escom_perdidos/views/reports/report_form_view.dart';
@@ -49,8 +49,6 @@ class _Auth implements AuthRepository {
   Future<void> logout() async {}
   @override
   Future<AppUser> updateProfile(AppUser user) async => user;
-  @override
-  bool get googleAvailable => false;
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -694,7 +692,7 @@ void main() {
       expect(find.text('Tu centro de notificaciones'), findsOneWidget);
       await auth.logout();
       await tester.pumpAndSettle();
-      expect(find.byType(WelcomeView), findsOneWidget);
+      expect(find.byType(LoginView), findsOneWidget);
       expect(find.byType(HomeShell, skipOffstage: false), findsNothing);
       expect(
         find.text('Tu centro de notificaciones', skipOffstage: false),
