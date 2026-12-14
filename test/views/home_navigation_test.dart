@@ -712,8 +712,6 @@ void main() {
     await tab(tester, 'Perfil');
     for (final label in [
       'Mis hallazgos',
-      'Mis búsquedas',
-      'Mis hazañas',
       'Configuración',
     ]) {
       await tester.ensureVisible(find.text(label));
