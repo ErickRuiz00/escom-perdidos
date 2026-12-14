@@ -62,7 +62,9 @@ class _AuthenticatedFlowState extends State<_AuthenticatedFlow> {
 
   @override
   Widget build(BuildContext context) => NavigatorPopHandler(
-    onPopWithResult: (_) => _navigatorKey.currentState!.pop(),
+    // maybePop respects PopScope: from another tab, back returns to Inicio.
+    // pop() would remove the only route and leave a black screen.
+    onPopWithResult: (_) => _navigatorKey.currentState!.maybePop(),
     child: Navigator(
       key: _navigatorKey,
       onGenerateRoute: (_) =>
@@ -84,7 +86,7 @@ class _AuthFlowState extends State<AuthFlow> {
   @override
   Widget build(BuildContext context) {
     return NavigatorPopHandler(
-      onPopWithResult: (_) => _navigatorKey.currentState!.pop(),
+      onPopWithResult: (_) => _navigatorKey.currentState!.maybePop(),
       child: Navigator(
         key: _navigatorKey,
         onGenerateRoute: (settings) {

@@ -313,6 +313,26 @@ void main() {
     },
   );
 
+  testWidgets('atrás desde otra pestaña regresa a Inicio sin pantalla negra', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await pump(tester, gate: true);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await tab(tester, 'Perfil');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeShell), findsOneWidget);
+    expect(find.byKey(const Key('home-search')), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'el foco se adapta al girar la pantalla y respeta las áreas del sistema',
     (tester) async {
