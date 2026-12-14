@@ -339,6 +339,7 @@ class _RecoveryRequestViewState extends State<RecoveryRequestView> {
                           icon: const Icon(Icons.forum_outlined),
                           label: const Text('Abrir chat privado'),
                         ),
+                        const SizedBox(height: 12),
                         if (r.meetingPoint != null)
                           ListTile(
                             contentPadding: EdgeInsets.zero,

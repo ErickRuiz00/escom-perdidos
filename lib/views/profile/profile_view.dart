@@ -152,6 +152,7 @@ class ProfileView extends StatelessWidget {
                       onTap: () => _open(context, const SettingsView()),
                     ),
                   ),
+                  const SizedBox(height: 16),
                   Card(
                     child: Column(
                       children: [
