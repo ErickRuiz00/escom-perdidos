@@ -53,7 +53,6 @@ class AuthViewModel extends ChangeNotifier {
   String? get error => _error;
   String? get notice => _notice;
   bool get emailOtpEnabled => _repository.emailOtpEnabled;
-  bool get googleAvailable => _repository.googleAvailable;
 
   Future<void> restoreSession() async {
     if (_links?.hasPending ?? false) {
@@ -132,8 +131,6 @@ class AuthViewModel extends ChangeNotifier {
 
   Future<bool> resendConfirmation(String email) =>
       _runVoid(() => _repository.resendConfirmation(email));
-
-  Future<bool> signInWithGoogle() => _runUser(_repository.signInWithGoogle);
 
   Future<bool> logout() => _runVoid(() async {
     await _repository.logout();

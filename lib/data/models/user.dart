@@ -18,7 +18,7 @@ class AppUser {
   final String name;
   final String email;
 
-  /// `supabase` para cuentas remotas; `local`/`google` en datos heredados.
+  /// Siempre `supabase`: el acceso es solo con correo y contraseña.
   final String provider;
   final DateTime createdAt;
   final String? boleta;
@@ -27,12 +27,10 @@ class AppUser {
   /// Ruta privada del avatar en Storage (`profile-avatars`).
   final String? avatarObjectPath;
 
-  /// URL firmada del avatar, o la foto del proveedor OAuth (si existe).
+  /// URL firmada del avatar.
   final String? avatarUrl;
   final bool notificationsEnabled;
   final bool darkMode;
-
-  bool get isGoogle => provider == 'google';
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty);
