@@ -91,8 +91,8 @@ class SupabaseService {
           authOptions: AuthClientOptions(
             autoRefreshToken: false,
             authFlowType: AuthFlowType.pkce,
-            pkceAsyncStorage: SupabasePkceStorage(
-              projectHost: Uri.parse(Env.supabaseUrl).host,
+            pkceAsyncStorage: LinkPkceStorage(
+              SupabasePkceStorage(projectHost: Uri.parse(Env.supabaseUrl).host),
             ),
           ),
         );

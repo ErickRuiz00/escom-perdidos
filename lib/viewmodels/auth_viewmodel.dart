@@ -18,7 +18,9 @@ class AuthViewModel extends ChangeNotifier {
       (state) {
         if (state.event == sb.AuthChangeEvent.signedOut) {
           _sessionRevision++;
-          if (_consumingLink) return;
+          // Opening a link signs out the main client, and the SDK announces it
+          // later. Recovery lives on a temporary client, so it must stay open.
+          if (_consumingLink || _status == AuthStatus.passwordRecovery) return;
           _setUser(null);
           _notify();
         }
